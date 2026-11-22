@@ -5,7 +5,7 @@ import '../../services/auth_service.dart';
 import '../../models/customer.dart';
 import '../your_orders_screen.dart';
 import '../welcome_screen.dart';
-import '../customer_subscription_screen.dart';
+// import '../customer_subscription_screen.dart';
 import '../select_address_screen.dart';
 import '../home_shell.dart';
 
@@ -367,6 +367,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                     color: _fieldBorder,
                                   ),
 
+                                  /* TEMPORARILY COMMENTED OUT: "Your Plans" navigation
                                   // Row 2: Manage Subscriptions
                                   _buildMenuOptionRow(
                                     icon: Icons.calendar_month_rounded,
@@ -385,6 +386,8 @@ class _ProfileTabState extends State<ProfileTab> {
                                     thickness: 1,
                                     color: _fieldBorder,
                                   ),
+
+                                  */
 
                                   // Row 3: Help & Support / Contact Us
                                   _buildMenuOptionRow(

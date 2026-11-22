@@ -45,14 +45,12 @@ try {
                    (SELECT ca.latitude FROM customer_addresses ca WHERE ca.customer_id = o.customer_id AND (TRIM(ca.full_address) = TRIM(o.delivery_address) OR o.delivery_address LIKE CONCAT('%', ca.full_address, '%') OR ca.full_address LIKE CONCAT('%', o.delivery_address, '%')) ORDER BY (TRIM(ca.full_address) = TRIM(o.delivery_address)) DESC, ca.id DESC LIMIT 1),
                    (SELECT ca.latitude FROM customer_addresses ca WHERE (TRIM(ca.full_address) = TRIM(o.delivery_address) OR o.delivery_address LIKE CONCAT('%', ca.full_address, '%') OR ca.full_address LIKE CONCAT('%', o.delivery_address, '%')) ORDER BY (TRIM(ca.full_address) = TRIM(o.delivery_address)) DESC, ca.id DESC LIMIT 1),
                    (SELECT ca.latitude FROM customer_addresses ca WHERE ca.customer_id = o.customer_id AND ca.latitude != 0.0 ORDER BY ca.is_default DESC, ca.id DESC LIMIT 1),
-                   c.latitude,
                    0.0
                ) AS customer_latitude,
                COALESCE(
                    (SELECT ca.longitude FROM customer_addresses ca WHERE ca.customer_id = o.customer_id AND (TRIM(ca.full_address) = TRIM(o.delivery_address) OR o.delivery_address LIKE CONCAT('%', ca.full_address, '%') OR ca.full_address LIKE CONCAT('%', o.delivery_address, '%')) ORDER BY (TRIM(ca.full_address) = TRIM(o.delivery_address)) DESC, ca.id DESC LIMIT 1),
                    (SELECT ca.longitude FROM customer_addresses ca WHERE (TRIM(ca.full_address) = TRIM(o.delivery_address) OR o.delivery_address LIKE CONCAT('%', ca.full_address, '%') OR ca.full_address LIKE CONCAT('%', o.delivery_address, '%')) ORDER BY (TRIM(ca.full_address) = TRIM(o.delivery_address)) DESC, ca.id DESC LIMIT 1),
                    (SELECT ca.longitude FROM customer_addresses ca WHERE ca.customer_id = o.customer_id AND ca.longitude != 0.0 ORDER BY ca.is_default DESC, ca.id DESC LIMIT 1),
-                   c.longitude,
                    0.0
                ) AS customer_longitude
         FROM orders o

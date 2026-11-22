@@ -1,16 +1,19 @@
 import 'package:flutter/foundation.dart';
 
-/// Set to true to run against local development server (10.44.177.233:8000).
+/// Set to true to run against local development server (10.146.184.233:8000).
 /// Set to false to run against the live production server (hungrilyfoods.com).
 const bool kUseLocalUrl = false;
 
-const String _kLocalHostIp = '10.44.177.233:8000';
+const String _kLocalHostIp = '10.146.184.233:8000';
 const String _kLocalHostWeb = 'localhost:8000';
 const String _kProdHost = 'hungrilyfoods.com';
 
 String get kHost {
   if (kUseLocalUrl) {
-    if (kIsWeb) {
+    if (kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux) {
       return _kLocalHostWeb;
     }
     return _kLocalHostIp;

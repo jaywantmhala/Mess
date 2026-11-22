@@ -27,6 +27,7 @@ class _CartScreenState extends State<CartScreen> {
   double _walletBalance = 0.0;
   bool _isPlacingOrder = false;
   String _deliveryAddress = 'Fetching address...';
+  String _selectedPaymentMethod = 'COD';
 
   @override
   void initState() {
@@ -65,11 +66,12 @@ class _CartScreenState extends State<CartScreen> {
   Future<void> _fetchCart() async {
     try {
       final cart = await CartService.instance.getCart();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _cart = cart;
           _isLoading = false;
         });
+      }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -135,14 +137,14 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> _placeOrder() async {
     final tiffinCharge = _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
-    if (_walletBalance < tiffinCharge) {
+    if (_selectedPaymentMethod == 'WALLET' && _walletBalance < tiffinCharge) {
       final areaSuffix = (_cart.areaName != null && _cart.areaName!.isNotEmpty)
           ? " (${_cart.areaName} Tiffin Charge)"
           : "";
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            "Insufficient wallet balance. Minimum ₹${tiffinCharge.toStringAsFixed(0)}$areaSuffix required in wallet to place an order.",
+            "Insufficient wallet balance. Minimum ₹${tiffinCharge.toStringAsFixed(0)}$areaSuffix required in wallet to pay with Wallet. You can switch to Cash on Delivery (COD).",
           ),
           backgroundColor: Colors.red,
           behavior: SnackBarBehavior.floating,
@@ -157,7 +159,7 @@ class _CartScreenState extends State<CartScreen> {
     setState(() => _isPlacingOrder = true);
     try {
       final result = await OrderService.instance.placeOrder(
-        paymentMethod: 'WALLET',
+        paymentMethod: _selectedPaymentMethod,
         deliveryAddress: _deliveryAddress,
       );
       if (mounted) {
@@ -437,7 +439,11 @@ class _CartScreenState extends State<CartScreen> {
           _buildOrderSummary(),
           const SizedBox(height: 16),
 
-          // 5. Safe & Secure Payments Banner
+          // 5. Payment Method Selector
+          _buildPaymentMethodSection(),
+          const SizedBox(height: 16),
+
+          // 6. Safe & Secure Payments Banner
           _buildSecurePaymentsBanner(),
         ],
       ),
@@ -1067,30 +1073,53 @@ class _CartScreenState extends State<CartScreen> {
                   const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                      horizontal: 8,
+                      vertical: 2.5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: _selectedPaymentMethod == 'COD'
+                          ? const Color(0xFFFEF3C7)
+                          : const Color(0xFFEFF6FF),
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Text(
-                      'Wallet',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF2563EB),
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _selectedPaymentMethod == 'COD'
+                              ? Icons.payments_rounded
+                              : Icons.account_balance_wallet_rounded,
+                          size: 11,
+                          color: _selectedPaymentMethod == 'COD'
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF2563EB),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _selectedPaymentMethod == 'COD' ? 'COD' : 'Wallet',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: _selectedPaymentMethod == 'COD'
+                                ? const Color(0xFFB45309)
+                                : const Color(0xFF2563EB),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
               Text(
-                'Balance: ₹${_walletBalance.toStringAsFixed(2)}',
-                style: const TextStyle(
+                _selectedPaymentMethod == 'COD'
+                    ? 'Pay on Delivery'
+                    : 'Balance: ₹${_walletBalance.toStringAsFixed(2)}',
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF10B981),
+                  color: _selectedPaymentMethod == 'COD'
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF10B981),
                 ),
               ),
             ],
@@ -1103,9 +1132,9 @@ class _CartScreenState extends State<CartScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'To Pay (Net Payable)',
-                style: TextStyle(
+              Text(
+                _selectedPaymentMethod == 'COD' ? 'Pay Cash on Delivery' : 'To Pay (Net Payable)',
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
                   color: Color(0xFF0F172A),
@@ -1127,23 +1156,33 @@ class _CartScreenState extends State<CartScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
+              color: _selectedPaymentMethod == 'COD'
+                  ? const Color(0xFFFFFBEB)
+                  : const Color(0xFFECFDF5),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: Color(0xFF10B981),
+                Icon(
+                  _selectedPaymentMethod == 'COD'
+                      ? Icons.payments_rounded
+                      : Icons.account_balance_wallet_rounded,
+                  color: _selectedPaymentMethod == 'COD'
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF10B981),
                   size: 14,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '₹${payableAmount.toStringAsFixed(2)} will be deducted from your wallet!',
-                    style: const TextStyle(
+                    _selectedPaymentMethod == 'COD'
+                        ? 'Pay ₹${payableAmount.toStringAsFixed(2)} in cash when your food is delivered!'
+                        : '₹${payableAmount.toStringAsFixed(2)} will be deducted from your wallet!',
+                    style: TextStyle(
                       fontSize: 11.5,
-                      color: Color(0xFF10B981),
+                      color: _selectedPaymentMethod == 'COD'
+                          ? const Color(0xFFB45309)
+                          : const Color(0xFF10B981),
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -1237,6 +1276,257 @@ class _CartScreenState extends State<CartScreen> {
     return Container(width: 1, height: 36, color: Colors.grey.shade200);
   }
 
+  // ── Payment Method Selector ──────────────────────────────────────────────────
+
+  Widget _buildPaymentMethodSection() {
+    final tiffinCharge = _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
+    final bool isWalletInsufficient = _walletBalance < tiffinCharge;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Icon(
+                Icons.payment_rounded,
+                color: Color(0xFFEF4444),
+                size: 20,
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Select Payment Method',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // ── Option 1: Cash on Delivery (COD) ──
+          InkWell(
+            onTap: () {
+              setState(() {
+                _selectedPaymentMethod = 'COD';
+              });
+            },
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: _selectedPaymentMethod == 'COD'
+                    ? const Color(0xFFFFF1F2)
+                    : Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _selectedPaymentMethod == 'COD'
+                      ? const Color(0xFFEF4444)
+                      : Colors.grey.shade200,
+                  width: _selectedPaymentMethod == 'COD' ? 1.5 : 1.0,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _selectedPaymentMethod == 'COD'
+                          ? const Color(0xFFFFE4E6)
+                          : Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.payments_rounded,
+                      color: _selectedPaymentMethod == 'COD'
+                          ? const Color(0xFFEF4444)
+                          : Colors.grey.shade600,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Text(
+                              'Cash on Delivery (COD)',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'POPULAR',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pay cash when your order arrives',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _selectedPaymentMethod == 'COD'
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: _selectedPaymentMethod == 'COD'
+                        ? const Color(0xFFEF4444)
+                        : Colors.grey.shade400,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // ── Option 2: Wallet ──
+          InkWell(
+            onTap: () {
+              setState(() {
+                _selectedPaymentMethod = 'WALLET';
+              });
+            },
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: _selectedPaymentMethod == 'WALLET'
+                    ? const Color(0xFFEFF6FF)
+                    : Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _selectedPaymentMethod == 'WALLET'
+                      ? const Color(0xFF2563EB)
+                      : Colors.grey.shade200,
+                  width: _selectedPaymentMethod == 'WALLET' ? 1.5 : 1.0,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _selectedPaymentMethod == 'WALLET'
+                          ? const Color(0xFFDBEAFE)
+                          : Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.account_balance_wallet_rounded,
+                      color: _selectedPaymentMethod == 'WALLET'
+                          ? const Color(0xFF2563EB)
+                          : Colors.grey.shade600,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Text(
+                              'Wallet',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '₹${_walletBalance.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: isWalletInsufficient
+                                    ? const Color(0xFFEF4444)
+                                    : const Color(0xFF10B981),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isWalletInsufficient
+                              ? 'Low balance (Min ₹${tiffinCharge.toStringAsFixed(0)} required)'
+                              : 'Instant deduction from your wallet',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isWalletInsufficient
+                                ? const Color(0xFFEF4444)
+                                : Colors.grey.shade600,
+                            fontWeight: isWalletInsufficient ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _selectedPaymentMethod == 'WALLET'
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: _selectedPaymentMethod == 'WALLET'
+                        ? const Color(0xFF2563EB)
+                        : Colors.grey.shade400,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ── Checkout Bottom Bar ──────────────────────────────────────────────────────
 
   Widget _buildCheckoutBar() {
@@ -1245,6 +1535,7 @@ class _CartScreenState extends State<CartScreen> {
         ? _cart.grandTotal
         : (_cart.subtotal + tiffinCharge + _cart.deliveryFee + _cart.taxAmount);
     final payableAmount = totalBill;
+    final bool isCod = _selectedPaymentMethod == 'COD';
 
     return SafeArea(
       top: false,
@@ -1266,7 +1557,7 @@ class _CartScreenState extends State<CartScreen> {
           children: [
             Row(
               children: [
-                // Left: Wallet Icon & Amounts
+                // Left: Payment Method Icon & Amounts
                 Expanded(
                   child: Row(
                     children: [
@@ -1274,13 +1565,13 @@ class _CartScreenState extends State<CartScreen> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFF1F2),
+                          color: isCod ? const Color(0xFFFEF3C7) : const Color(0xFFFFF1F2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Center(
+                        child: Center(
                           child: Icon(
-                            Icons.account_balance_wallet_rounded,
-                            color: Color(0xFFEF4444),
+                            isCod ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+                            color: isCod ? const Color(0xFFD97706) : const Color(0xFFEF4444),
                             size: 22,
                           ),
                         ),
@@ -1313,24 +1604,14 @@ class _CartScreenState extends State<CartScreen> {
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
-                              child: RichText(
-                                text: TextSpan(
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade500,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  children: [
-                                    const TextSpan(text: 'Wallet: '),
-                                    TextSpan(
-                                      text:
-                                          '₹${_walletBalance.toStringAsFixed(_walletBalance % 1 == 0 ? 0 : 2)}',
-                                      style: const TextStyle(
-                                        color: Color(0xFF10B981),
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
+                              child: Text(
+                                isCod
+                                    ? 'Cash on Delivery'
+                                    : 'Wallet: ₹${_walletBalance.toStringAsFixed(_walletBalance % 1 == 0 ? 0 : 2)}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isCod ? const Color(0xFFD97706) : const Color(0xFF10B981),
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
@@ -1342,7 +1623,7 @@ class _CartScreenState extends State<CartScreen> {
                 ),
                 const SizedBox(width: 8),
 
-                // Right: Pay with Wallet Button
+                // Right: Order Button
                 ElevatedButton(
                   onPressed: _isPlacingOrder ? null : _placeOrder,
                   style: ElevatedButton.styleFrom(
@@ -1353,7 +1634,7 @@ class _CartScreenState extends State<CartScreen> {
                       borderRadius: BorderRadius.circular(30),
                     ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
+                      horizontal: 20,
                       vertical: 14,
                     ),
                   ),
@@ -1366,10 +1647,10 @@ class _CartScreenState extends State<CartScreen> {
                             strokeWidth: 2,
                           ),
                         )
-                      : const Text(
-                          'Pay with Wallet',
-                          style: TextStyle(
-                            fontSize: 15,
+                      : Text(
+                          isCod ? 'Place Order (COD)' : 'Pay with Wallet',
+                          style: const TextStyle(
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
                           ),
@@ -1389,7 +1670,7 @@ class _CartScreenState extends State<CartScreen> {
                 ),
                 const SizedBox(width: 3),
                 Text(
-                  '100% Safe & Secure',
+                  '100% Safe & Secure Checkout',
                   style: TextStyle(
                     fontSize: 10,
                     color: Colors.grey.shade400,

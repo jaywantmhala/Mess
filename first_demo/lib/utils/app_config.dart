@@ -1,16 +1,19 @@
 import 'package:flutter/foundation.dart';
 
-/// Set to true to point all services to the local development server (10.44.177.233:8000).
+/// Set to true to point all services to the local development server (10.146.184.233:8000).
 /// Set to false to point all services to the live production server (https://hungrilyfoods.com).
 const bool kUseLocalUrl = false;
 
-const String _kLocalUrlIp = 'http://10.44.177.233:8000';
+const String _kLocalUrlIp = 'http://10.146.184.233:8000';
 const String _kLocalUrlWeb = 'http://localhost:8000';
 const String _kProdUrl = 'https://hungrilyfoods.com';
 
 String get kBaseUrl {
   if (kUseLocalUrl) {
-    if (kIsWeb) {
+    if (kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux) {
       return _kLocalUrlWeb;
     }
     return _kLocalUrlIp;

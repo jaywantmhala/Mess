@@ -6,14 +6,14 @@ import '../../services/hotel_service.dart';
 import '../hotel_menu_screen.dart';
 import '../../models/address_data.dart';
 import '../../services/address_service.dart';
-import '../select_address_screen.dart';
+// import '../select_address_screen.dart';
 import '../../services/wallet_service.dart';
 import '../../services/order_service.dart';
 import '../../models/order.dart';
 import '../../services/ably_service.dart';
 import 'dart:async';
 import '../order_status_screen.dart';
-import '../customer_subscription_screen.dart';
+// import '../customer_subscription_screen.dart';
 import '../hotels_near_you_screen.dart';
 import '../saved_addresses_screen.dart';
 import '../customer_notifications_screen.dart';
@@ -68,8 +68,10 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
     with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   Position? _userPosition;
   List<Hotel> _backendHotels = [];
+  // ignore: unused_field
   bool _hasActiveSubscription = false;
   bool _isLocationServiceable = true;
+  // ignore: unused_field
   bool _isSubscribedPlanServiceableAtLocation = true;
   bool _isLoading = true;
   String _errorMessage = '';
@@ -714,8 +716,9 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                           ),
                         ),
 
-                        // Live Hotel Pins on Map
-                        for (final hotel in _hotels)
+                        // Live Hotel Pins on Map (shown only if plan is serviceable at location)
+                        if (_isLocationServiceable)
+                          for (final hotel in _hotels)
                           Align(
                             alignment: hotel.mapAlignment,
                             child: GestureDetector(
@@ -808,7 +811,9 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    'Showing ${_hotels.length} hotels within 5 km',
+                                    _isLocationServiceable
+                                        ? 'Showing ${_hotels.length} hotels within 5 km'
+                                        : 'Service unavailable in this area',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
@@ -845,7 +850,10 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                   const SizedBox(height: 14),
 
                   // ── 4. Subscription Promo Banner (Dynamic State Render) ────────
+                  /* TEMPORARILY COMMENTED OUT: Existing See Plans and Plans Available banner
                   _buildSubscriptionPanel(),
+                  */
+                  _buildHotelsNearYouSection(),
                   // ── 5. Live Order Status Tracker Card (ONLY shown if user has active order) ──
                   if (_activeOrder != null) ...[
                     const SizedBox(height: 14),
@@ -1227,6 +1235,7 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
     );
   }
 
+  /* TEMPORARILY COMMENTED OUT: Existing See Plans and Plans Available code
   Widget _buildSubscriptionPanel() {
     // Case 1: Active Subscription & Valid Location -> Plan Activated! (See Nearby Hotels)
     if (_hasActiveSubscription && _isSubscribedPlanServiceableAtLocation) {
@@ -1569,6 +1578,178 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                 children: const [
                   Text(
                     'View Plan',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: _white,
+                    ),
+                  ),
+                  SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, color: _white, size: 16),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  */
+
+  Widget _buildHotelsNearYouSection() {
+    // Case A: Plan is NOT available for the user's location -> Handle appropriately
+    if (!_isLocationServiceable) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE5E7EB), width: 1.2),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE5E7EB),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.location_off_rounded,
+                color: Color(0xFF4B5563),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Text(
+                    'No plan available here',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF1F2937),
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Meal plans are not serviceable in this area yet.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: _greySub,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            GestureDetector(
+              onTap: _openAddressPicker,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4B5563),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Text(
+                      'Check Area',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: _white,
+                      ),
+                    ),
+                    SizedBox(width: 3),
+                    Icon(Icons.chevron_right_rounded, color: _white, size: 16),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Case B: Plan IS available for the user's location -> Show "Plan Available" banner with "See Hotels" button
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFFEDD5), width: 1.2),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF0E6),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.restaurant_rounded,
+              color: _brandOrange,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text(
+                  'Plan Available for this Area',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w900,
+                    color: _ink,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'See top meal plans and messes near you',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _greySub,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const HotelsNearYouScreen()),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: _brandOrange,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: _brandOrange.withOpacity(0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: const [
+                  Text(
+                    'See Hotels',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w900,

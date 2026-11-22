@@ -352,6 +352,38 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              // Payment Method Badge
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFFEF3C7) : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      order.paymentMethod.toUpperCase() == 'COD' ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+                      size: 13,
+                      color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFD97706) : const Color(0xFF2563EB),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      order.paymentMethod.toUpperCase() == 'COD' ? 'Cash on Delivery (COD)' : 'Paid via Wallet',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFB45309) : const Color(0xFF1D4ED8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
           const Padding(
@@ -572,6 +604,46 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Divider(height: 1, color: AppColors.border),
           ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Payment Mode',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFFEF3C7) : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      order.paymentMethod.toUpperCase() == 'COD' ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+                      size: 13,
+                      color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFD97706) : const Color(0xFF2563EB),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      order.paymentMethod.toUpperCase() == 'COD' ? 'Cash on Delivery (COD)' : 'Wallet',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: order.paymentMethod.toUpperCase() == 'COD' ? const Color(0xFFB45309) : const Color(0xFF1D4ED8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

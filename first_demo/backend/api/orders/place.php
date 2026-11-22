@@ -136,25 +136,39 @@ try {
     $isSubscriptionOrder = 0;
     $subscriptionId = null;
 
-    // Verify wallet balance against area-wise tiffin charge
-    if ($walletBalance < $areaTiffinCharge) {
-        throw new Exception("Insufficient wallet balance. Minimum ₹" . number_format($areaTiffinCharge, 2) . " ($areaName Tiffin Charge) required in wallet to place an order.", 422);
-    }
+    // ── Payment Mode & Wallet Handling ─────────────────────────────────────
+    $isCod = (strtoupper($paymentMethod) === 'COD');
+    if ($isCod) {
+        // Cash On Delivery: No wallet balance check or deduction required
+        $walletDeducted   = 0.00;
+        $remainingPayable = round($grandTotal, 2);
 
-    $walletDeducted   = $areaTiffinCharge;
-    $remainingPayable = round(max(0.0, $grandTotal - $walletDeducted), 2);
-
-    if (strtoupper($paymentMethod) === 'WALLET' && $walletBalance >= $grandTotal) {
-        // Customer has sufficient balance to cover the entire order including tiffin charge
-        $walletDeducted   = $grandTotal;
-        $remainingPayable = 0.00;
-    }
-
-    if ($activeSub) {
-        $isSubscriptionOrder = 1;
-        $subscriptionId = (int)$activeSub['id'];
-        if (strtoupper($paymentMethod) !== 'WALLET') {
+        if ($activeSub) {
+            $isSubscriptionOrder = 1;
+            $subscriptionId = (int)$activeSub['id'];
             $remainingPayable = 0.00;
+        }
+    } else {
+        // Wallet or other prepaid methods: Verify wallet balance against area-wise tiffin charge
+        if ($walletBalance < $areaTiffinCharge) {
+            throw new Exception("Insufficient wallet balance. Minimum ₹" . number_format($areaTiffinCharge, 2) . " ($areaName Tiffin Charge) required in wallet to place an order.", 422);
+        }
+
+        $walletDeducted   = $areaTiffinCharge;
+        $remainingPayable = round(max(0.0, $grandTotal - $walletDeducted), 2);
+
+        if (strtoupper($paymentMethod) === 'WALLET' && $walletBalance >= $grandTotal) {
+            // Customer has sufficient balance to cover the entire order including tiffin charge
+            $walletDeducted   = $grandTotal;
+            $remainingPayable = 0.00;
+        }
+
+        if ($activeSub) {
+            $isSubscriptionOrder = 1;
+            $subscriptionId = (int)$activeSub['id'];
+            if (strtoupper($paymentMethod) !== 'WALLET') {
+                $remainingPayable = 0.00;
+            }
         }
     }
 

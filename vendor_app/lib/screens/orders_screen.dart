@@ -264,7 +264,7 @@ class _OrdersScreenState extends State<OrdersScreen>
       final eventData = msg['data'];
       if (eventData == null) return;
 
-      if (event == 'NEW_ORDER') {
+      if (event == 'NEW_ORDER' || event == 'new_order') {
         try {
           final targetVendorId = WebSocketService.instance.extractVendorId(eventData);
           AuthService.instance.getSavedVendor().then((currentVendor) {
@@ -946,6 +946,7 @@ class _OrderTypeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isDinner = mealType.toLowerCase() == 'dinner';
+    final bool isCod = paymentMethod.toUpperCase() == 'COD';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -953,15 +954,48 @@ class _OrderTypeRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.restaurant_menu_rounded, size: 16, color: _kInk),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Text(
                 _label,
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: _kInk,
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Payment method badge (COD vs WALLET)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isCod ? const Color(0xFFFEF3C7) : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isCod ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isCod ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+                      size: 12,
+                      color: isCod ? const Color(0xFFD97706) : const Color(0xFF2563EB),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isCod ? 'COD' : 'WALLET',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: isCod ? const Color(0xFFB45309) : const Color(0xFF1D4ED8),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

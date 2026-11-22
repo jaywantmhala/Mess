@@ -61,8 +61,8 @@ try {
                c.full_name AS customer_name,
                COALESCE(c.phone_number, c.phone, '') AS customer_phone,
                c.email AS customer_email,
-               COALESCE(c.latitude, 0.0) AS customer_lat_fallback,
-               COALESCE(c.longitude, 0.0) AS customer_lng_fallback
+               0.0 AS customer_lat_fallback,
+               0.0 AS customer_lng_fallback
         FROM orders o
         JOIN hotels h ON o.hotel_id = h.id
         LEFT JOIN customers c ON o.customer_id = c.id

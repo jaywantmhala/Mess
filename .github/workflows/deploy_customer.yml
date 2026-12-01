@@ -46,9 +46,9 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.CUSTOMER_KEYSTORE_BASE64 }}
         run: |
-          echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > first_demo/android/upload-keystore.jks
+          echo "$KEYSTORE_BASE256" | tr -d '\r\n ' | base64 -d > first_demo/android/upload-keystore.jks
           cp first_demo/android/upload-keystore.jks first_demo/android/app/upload-keystore.jks
-          printf "storePassword=HungrilyFoods@2026Key\nkeyPassword=HungrilyFoods@2026Key\nkeyAlias=upload\nstoreFile=upload-keystore.jks\n" > first_demo/android/key.properties
+          printf "storePassword=HungrilyFoods@\nkeyPassword=HungrilyFoods@..y\nkeyAlias=upload\nstoreFile=upload-keystore.jks\n" > first_demo/android/key.properties
           cp first_demo/android/key.properties first_demo/android/app/key.properties
           echo "Verifying Customer Keystore:"
           keytool -list -v -keystore first_demo/android/upload-keystore.jks -storepass HungrilyFoods@2026Key | grep -i "SHA1:"
@@ -73,12 +73,12 @@ jobs:
       - name: Verify Signed AAB Certificate
         run: |
           echo "Verifying signature certificate in generated AAB:"
-          keytool -printcert -jarfile first_demo/build/app/outputs/bundle/release/*.aab | grep -i "SHA1:"
+          keytool -printcert -jarfile first_demo/build/app/outputs/bundle/production/*.aab | grep -i "SHA1:"
 
       - name: Deploy to Google Play Store
         uses: r0adkll/upload-google-play@v1
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY }}
+          serviceAccountJsonPlainText: ${{ secrets.ANDROID_STORE_JSON_KEY }}
           packageName: com.zenqube.hungrilyfoods
           releaseFiles: first_demo/build/app/outputs/bundle/release/*.aab
           track: ${{ github.event.inputs.track || 'production' }}

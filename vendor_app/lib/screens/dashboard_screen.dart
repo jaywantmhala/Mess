@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 import '../models/hotel.dart';
 import '../services/hotel_service.dart';
 import '../services/auth_service.dart';
 import '../services/order_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/vendor_guide_video_card.dart';
 import 'add_hotel_screen.dart';
 
 import '../services/vendor_wallet_service.dart';
@@ -16,7 +17,12 @@ import 'vendor_notifications_screen.dart';
 import '../services/vendor_notification_service.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final ValueListenable<bool>? isTabActiveListenable;
+
+  const DashboardScreen({
+    super.key,
+    this.isTabActiveListenable,
+  });
 
   @override
   State<DashboardScreen> createState() => DashboardScreenState();
@@ -25,6 +31,7 @@ class DashboardScreen extends StatefulWidget {
 class DashboardScreenState extends State<DashboardScreen> {
   List<Hotel> _hotels = [];
   bool _isLoading = true;
+  bool _hasLoadedOnce = false;
   String _vendorName = 'Vendor';
   int _totalOrdersCount = 0;
   int _todayOrdersCount = 0;
@@ -116,7 +123,9 @@ class DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> loadHotels() async {
-    setState(() => _isLoading = true);
+    if (!_hasLoadedOnce) {
+      setState(() => _isLoading = true);
+    }
     try {
       final hotels = await HotelService.instance.getHotels();
       final orderResult = await OrderService.instance.getOrders();
@@ -136,12 +145,16 @@ class DashboardScreenState extends State<DashboardScreen> {
           _vendorWalletBalance = walletInfo.balance;
           _vendorTodayEarnings = walletInfo.todayEarnings;
           _vendorTodayOrders = walletInfo.todayOrdersCount;
+          _hasLoadedOnce = true;
           _isLoading = false;
         });
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _hasLoadedOnce = true;
+          _isLoading = false;
+        });
       }
     }
   }
@@ -634,6 +647,16 @@ class DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
 
+                  // Vendor Partner Guide Video
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                      child: VendorGuideVideoCard(
+                        isActiveListenable: widget.isTabActiveListenable,
+                      ),
+                    ),
+                  ),
+
                   // Section Title Row
                   SliverToBoxAdapter(
                     child: Padding(
@@ -671,9 +694,10 @@ class DashboardScreenState extends State<DashboardScreen> {
                   // Hotels List
                   _hotels.isEmpty
                       ? SliverFillRemaining(
+                          hasScrollBody: false,
                           child: Center(
                             child: Padding(
-                              padding: const EdgeInsets.all(32.0),
+                              padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPad),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [

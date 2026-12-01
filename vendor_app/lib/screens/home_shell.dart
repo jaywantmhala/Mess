@@ -32,6 +32,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   StreamSubscription? _wsSubscription;
 
   final GlobalKey<DashboardScreenState> _dashboardKey = GlobalKey<DashboardScreenState>();
+  final ValueNotifier<bool> _isHomeTabActive = ValueNotifier<bool>(true);
 
   // Per-tab animation controllers for icon bounce
   late List<AnimationController> _iconControllers;
@@ -49,7 +50,10 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     super.initState();
     _pageController = PageController();
     _tabs = [
-      DashboardScreen(key: _dashboardKey),
+      DashboardScreen(
+        key: _dashboardKey,
+        isTabActiveListenable: _isHomeTabActive,
+      ),
       const OrdersScreen(),
       const MenuTab(),
       const ProfileTab(),
@@ -297,6 +301,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                             _newOrderOverlay?.remove();
                           } catch (_) {}
                           _newOrderOverlay = null;
+                          _updateHomeTabActive();
                         },
                         onViewDetails: () {
                           WebSocketService.instance.stopAlertSound();
@@ -318,6 +323,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 
       final overlayState = Overlay.of(context);
       overlayState.insert(_newOrderOverlay!);
+      _updateHomeTabActive();
       debugPrint('✅ [HomeShell] New Order Accept/Reject Overlay inserted successfully!');
     } catch (e, stack) {
       debugPrint('HomeShell: Failed to show new order notification: $e\n$stack');
@@ -335,6 +341,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       _newOrderOverlay = null;
     }
     _wsSubscription?.cancel();
+    _isHomeTabActive.dispose();
     _pageController.dispose();
     for (final c in _iconControllers) {
       c.dispose();
@@ -343,8 +350,13 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  void _updateHomeTabActive() {
+    _isHomeTabActive.value = _currentIndex == 0 && _newOrderOverlay == null;
+  }
+
   void _onTabSelected(int index) {
     setState(() => _currentIndex = index);
+    _updateHomeTabActive();
     if (_pageController.hasClients) {
       _pageController.jumpToPage(index);
     }
@@ -395,7 +407,10 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
         body: PageView(
           controller: _pageController,
           physics: const ClampingScrollPhysics(),
-          onPageChanged: (i) => setState(() => _currentIndex = i),
+          onPageChanged: (i) {
+            setState(() => _currentIndex = i);
+            _updateHomeTabActive();
+          },
           children: _tabs,
         ),
         bottomNavigationBar: _buildNavbar(navbarHPad, mq),

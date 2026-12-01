@@ -48,6 +48,7 @@ dependencies:
   webview_flutter: ^4.10.0
   ably_flutter: ^1.2.44
   in_app_update: ^5.0.0
+  video_player: ^2.11.1
 
 dev_dependencies:
   flutter_test:
@@ -82,6 +83,7 @@ flutter:
     - assets/sounds/
     - assets/images/
     - assets/data/
+    - assets/videos/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

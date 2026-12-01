@@ -16,6 +16,8 @@ key.properties
 **/key.properties
 *.mp4
 **/*.mp4
+!first_demo/assets/videos/*.mp4
+!vendor_app/assets/videos/*.mp4
 *.hprof
 omni/
 **/*.hprof

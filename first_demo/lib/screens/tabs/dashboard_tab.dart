@@ -1,4 +1,5 @@
 // lib/screens/tabs/dashboard_tab.dart
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../models/hotel.dart';
@@ -18,6 +19,7 @@ import '../hotels_near_you_screen.dart';
 import '../saved_addresses_screen.dart';
 import '../customer_notifications_screen.dart';
 import '../../services/notification_service.dart';
+import '../../widgets/customer_guide_video_card.dart';
 
 class HotelModel {
   final String id;
@@ -58,7 +60,12 @@ class HotelModel {
 }
 
 class HotelLocatorDashboard extends StatefulWidget {
-  const HotelLocatorDashboard({super.key});
+  final ValueListenable<bool>? isTabActiveListenable;
+
+  const HotelLocatorDashboard({
+    super.key,
+    this.isTabActiveListenable,
+  });
 
   @override
   State<HotelLocatorDashboard> createState() => _HotelLocatorDashboardState();
@@ -1111,9 +1118,15 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                       ),
                     ),
                   ],
+                  const SizedBox(height: 16),
+
+                  // ── 6. Customer Guide Video ("How Hungrily Works") ──────────
+                  CustomerGuideVideoCard(
+                    isActiveListenable: widget.isTabActiveListenable,
+                  ),
                   const SizedBox(height: 20),
 
-                  // ── 6. "Explore More" 4-Card Feature Grid Matrix ────────────────
+                  // ── 7. "Explore More" 4-Card Feature Grid Matrix ────────────────
                   const Text(
                     'Explore More',
                     style: TextStyle(

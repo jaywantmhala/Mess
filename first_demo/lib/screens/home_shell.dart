@@ -43,6 +43,7 @@ class HomeShellState extends State<HomeShell>
 
   final GlobalKey<MenuTabState> _menuTabKey = GlobalKey<MenuTabState>();
   bool _isShowingTiffinDialog = false;
+  final ValueNotifier<bool> _isHomeTabActive = ValueNotifier<bool>(true);
 
   static const _navItems = [
     _NavItem(icon: Icons.home_rounded, label: 'Home'),
@@ -57,7 +58,7 @@ class HomeShellState extends State<HomeShell>
   void initState() {
     super.initState();
     _tabs = [
-      const HotelLocatorDashboard(),
+      HotelLocatorDashboard(isTabActiveListenable: _isHomeTabActive),
       MenuTab(key: _menuTabKey),
       const AnalyticsTab(),
       const ProfileTab(),
@@ -115,6 +116,7 @@ class HomeShellState extends State<HomeShell>
     _assignmentOverlay?.remove();
     _assignmentOverlay = null;
     _pageController.dispose();
+    _isHomeTabActive.dispose();
     _entryCtrl.dispose();
     AblyService.instance.disconnect();
     super.dispose();
@@ -134,6 +136,7 @@ class HomeShellState extends State<HomeShell>
     }
 
     _isShowingTiffinDialog = true;
+    _updateHomeTabActive();
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -297,6 +300,7 @@ class HomeShellState extends State<HomeShell>
     if (_isShowingTiffinDialog && mounted) {
       Navigator.of(context, rootNavigator: true).pop();
       _isShowingTiffinDialog = false;
+      _updateHomeTabActive();
 
       // Show success SnackBar
       ScaffoldMessenger.of(context).showSnackBar(
@@ -345,12 +349,14 @@ class HomeShellState extends State<HomeShell>
                 AblyService.instance.stopAlertSound();
                 _assignmentOverlay?.remove();
                 _assignmentOverlay = null;
+                _updateHomeTabActive();
               },
               onViewOrder: () {
                 AblyService.instance.stopAlertSound();
                 _assignmentOverlay?.remove();
                 _assignmentOverlay = null;
                 _onTabTapped(0);
+                _updateHomeTabActive();
               },
             ),
           ),
@@ -360,14 +366,21 @@ class HomeShellState extends State<HomeShell>
 
     final overlayState = Overlay.of(context);
     overlayState.insert(_assignmentOverlay!);
+    _updateHomeTabActive();
 
     Timer(const Duration(seconds: 30), () {
       if (_assignmentOverlay != null) {
         AblyService.instance.stopAlertSound();
         _assignmentOverlay?.remove();
         _assignmentOverlay = null;
+        _updateHomeTabActive();
       }
     });
+  }
+
+  void _updateHomeTabActive() {
+    _isHomeTabActive.value =
+        _currentIndex == 0 && !_isShowingTiffinDialog && _assignmentOverlay == null;
   }
 
   void _onTabTapped(int index) {
@@ -375,6 +388,7 @@ class HomeShellState extends State<HomeShell>
     // Light haptic feedback on tab change
     HapticFeedback.selectionClick();
     setState(() => _currentIndex = index);
+    _updateHomeTabActive();
     _pageController.jumpToPage(index);
   }
 
@@ -434,7 +448,10 @@ class HomeShellState extends State<HomeShell>
               PageView(
                 controller: _pageController,
                 physics: const NeverScrollableScrollPhysics(),
-                onPageChanged: (i) => setState(() => _currentIndex = i),
+                onPageChanged: (i) {
+                  setState(() => _currentIndex = i);
+                  _updateHomeTabActive();
+                },
                 children: _tabs,
               ),
               _buildDraggableFloatingTracker(),

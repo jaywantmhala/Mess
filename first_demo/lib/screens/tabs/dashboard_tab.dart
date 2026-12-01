@@ -7,14 +7,14 @@ import '../../services/hotel_service.dart';
 import '../hotel_menu_screen.dart';
 import '../../models/address_data.dart';
 import '../../services/address_service.dart';
-// import '../select_address_screen.dart';
+import '../select_address_screen.dart';
 import '../../services/wallet_service.dart';
 import '../../services/order_service.dart';
 import '../../models/order.dart';
 import '../../services/ably_service.dart';
 import 'dart:async';
 import '../order_status_screen.dart';
-// import '../customer_subscription_screen.dart';
+import '../customer_subscription_screen.dart';
 import '../hotels_near_you_screen.dart';
 import '../saved_addresses_screen.dart';
 import '../customer_notifications_screen.dart';
@@ -75,10 +75,8 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
     with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   Position? _userPosition;
   List<Hotel> _backendHotels = [];
-  // ignore: unused_field
   bool _hasActiveSubscription = false;
   bool _isLocationServiceable = true;
-  // ignore: unused_field
   bool _isSubscribedPlanServiceableAtLocation = true;
   bool _isLoading = true;
   String _errorMessage = '';
@@ -857,10 +855,11 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                   const SizedBox(height: 14),
 
                   // ── 4. Subscription Promo Banner (Dynamic State Render) ────────
-                  /* TEMPORARILY COMMENTED OUT: Existing See Plans and Plans Available banner
                   _buildSubscriptionPanel(),
-                  */
-                  _buildHotelsNearYouSection(),
+                  if (_isLocationServiceable && !_hasActiveSubscription) ...[
+                    const SizedBox(height: 12),
+                    _buildHotelsNearYouSection(),
+                  ],
                   // ── 5. Live Order Status Tracker Card (ONLY shown if user has active order) ──
                   if (_activeOrder != null) ...[
                     const SizedBox(height: 14),
@@ -1248,7 +1247,6 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
     );
   }
 
-  /* TEMPORARILY COMMENTED OUT: Existing See Plans and Plans Available code
   Widget _buildSubscriptionPanel() {
     // Case 1: Active Subscription & Valid Location -> Plan Activated! (See Nearby Hotels)
     if (_hasActiveSubscription && _isSubscribedPlanServiceableAtLocation) {
@@ -1607,7 +1605,6 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
       ),
     );
   }
-  */
 
   Widget _buildHotelsNearYouSection() {
     // Case A: Plan is NOT available for the user's location -> Handle appropriately

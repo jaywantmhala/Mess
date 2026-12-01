@@ -8,6 +8,8 @@ import '../services/order_service.dart';
 import '../services/wallet_service.dart';
 import '../services/address_service.dart';
 import '../services/active_order_service.dart';
+import '../services/hotel_service.dart';
+import 'customer_subscription_screen.dart';
 import 'order_success_screen.dart';
 
 class CartScreen extends StatefulWidget {
@@ -24,17 +26,261 @@ class _CartScreenState extends State<CartScreen> {
   bool _isLoading = true;
   final Set<int> _updatingItems = {};
 
+  static const double _walletGatewayCharge = 2.32;
+
   double _walletBalance = 0.0;
+  bool? _hasActiveSubscription;
   bool _isPlacingOrder = false;
   String _deliveryAddress = 'Fetching address...';
   String _selectedPaymentMethod = 'COD';
+
+  double get _effectiveTiffinCharge =>
+      _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
+
+  double get _paymentGatewayCharge =>
+      _selectedPaymentMethod == 'WALLET' ? _walletGatewayCharge : 0.0;
+
+  double get _baseBill => _cart.grandTotal > 0
+      ? _cart.grandTotal
+      : (_cart.subtotal +
+            _effectiveTiffinCharge +
+            _cart.deliveryFee +
+            _cart.taxAmount);
+
+  double get _payableAmount => _baseBill + _paymentGatewayCharge;
 
   @override
   void initState() {
     super.initState();
     _fetchCart();
     _fetchWallet();
+    _fetchSubscriptionStatus();
     _loadAddress();
+  }
+
+  Future<void> _fetchSubscriptionStatus() async {
+    try {
+      final hasSub = await HotelService.instance.hasActiveSubscription();
+      if (mounted) {
+        setState(() {
+          _hasActiveSubscription = hasSub;
+        });
+      }
+    } catch (e) {
+      debugPrint('CartScreen: Failed to load subscription status: $e');
+    }
+  }
+
+  Future<void> _openSubscriptionPlans() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const CustomerSubscriptionScreen(),
+      ),
+    );
+    if (mounted) {
+      await _fetchSubscriptionStatus();
+      await _fetchWallet();
+    }
+  }
+
+  Future<bool> _verifySubscriptionForWallet() async {
+    if (_hasActiveSubscription == true) {
+      return true;
+    }
+
+    final bool shouldShowLoader = _hasActiveSubscription == null;
+    if (shouldShowLoader) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogCtx) => PopScope(
+          canPop: false,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 16,
+                  ),
+                ],
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  SizedBox(width: 14),
+                  Text(
+                    'Checking subscription...',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    try {
+      final hasSub = await HotelService.instance.hasActiveSubscription();
+      if (mounted) {
+        setState(() {
+          _hasActiveSubscription = hasSub;
+        });
+      }
+      return hasSub;
+    } catch (e) {
+      debugPrint('CartScreen: Subscription verification failed: $e');
+      return _hasActiveSubscription == true;
+    } finally {
+      if (shouldShowLoader && mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+  }
+
+  void _showSubscriptionRequiredDialog() {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: const Color(0xFFEF4444).withValues(alpha: 0.2),
+                    width: 2,
+                  ),
+                ),
+                child: const Center(
+                  child: Icon(
+                    Icons.card_membership_rounded,
+                    color: Color(0xFFEF4444),
+                    size: 34,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Subscription Required',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'You must have an active meal subscription to pay using Wallet. Please buy a subscription or switch to Cash on Delivery (COD).',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xFF64748B),
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.of(dialogCtx).pop();
+                    await _openSubscriptionPlans();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEF4444),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Buy Subscription',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.of(dialogCtx).pop();
+                    setState(() {
+                      _selectedPaymentMethod = 'COD';
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF0F172A),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Use Cash on Delivery (COD)',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF64748B),
+                  ),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _fetchWallet() async {
@@ -136,7 +382,15 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Future<void> _placeOrder() async {
-    final tiffinCharge = _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
+    final tiffinCharge = _effectiveTiffinCharge;
+    if (_selectedPaymentMethod == 'WALLET') {
+      final hasSub = await _verifySubscriptionForWallet();
+      if (!mounted) return;
+      if (!hasSub) {
+        _showSubscriptionRequiredDialog();
+        return;
+      }
+    }
     if (_selectedPaymentMethod == 'WALLET' && _walletBalance < tiffinCharge) {
       final areaSuffix = (_cart.areaName != null && _cart.areaName!.isNotEmpty)
           ? " (${_cart.areaName} Tiffin Charge)"
@@ -866,11 +1120,8 @@ class _CartScreenState extends State<CartScreen> {
   // ── Order Summary Card (Bill Details) ────────────────────────────────────────
 
   Widget _buildOrderSummary() {
-    final tiffinCharge = _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
-    final totalBill = _cart.grandTotal > 0
-        ? _cart.grandTotal
-        : (_cart.subtotal + tiffinCharge + _cart.deliveryFee + _cart.taxAmount);
-    final payableAmount = totalBill;
+    final tiffinCharge = _effectiveTiffinCharge;
+    final payableAmount = _payableAmount;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -1047,10 +1298,20 @@ class _CartScreenState extends State<CartScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Row 5: Total Bill
+          // Row 5: Payment Gateway Charges (Wallet only)
+          if (_paymentGatewayCharge > 0) ...[
+            _buildBillRow(
+              'Payment Gateway Charges',
+              '₹${_paymentGatewayCharge.toStringAsFixed(2)}',
+              isBold: false,
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Row 6: Total Bill
           _buildBillRow(
             'Total Bill',
-            '₹${totalBill.toStringAsFixed(2)}',
+            '₹${payableAmount.toStringAsFixed(2)}',
             isBold: false,
           ),
           const SizedBox(height: 12),
@@ -1279,7 +1540,7 @@ class _CartScreenState extends State<CartScreen> {
   // ── Payment Method Selector ──────────────────────────────────────────────────
 
   Widget _buildPaymentMethodSection() {
-    final tiffinCharge = _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
+    final tiffinCharge = _effectiveTiffinCharge;
     final bool isWalletInsufficient = _walletBalance < tiffinCharge;
 
     return Container(
@@ -1470,7 +1731,10 @@ class _CartScreenState extends State<CartScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 4,
                           children: [
                             const Text(
                               'Wallet',
@@ -1480,7 +1744,6 @@ class _CartScreenState extends State<CartScreen> {
                                 color: Color(0xFF0F172A),
                               ),
                             ),
-                            const SizedBox(width: 6),
                             Text(
                               '₹${_walletBalance.toStringAsFixed(2)}',
                               style: TextStyle(
@@ -1491,19 +1754,47 @@ class _CartScreenState extends State<CartScreen> {
                                     : const Color(0xFF10B981),
                               ),
                             ),
+                            if (_hasActiveSubscription == false)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: const Color(0xFFFECACA),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'SUBSCRIPTION REQUIRED',
+                                  style: TextStyle(
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          isWalletInsufficient
-                              ? 'Low balance (Min ₹${tiffinCharge.toStringAsFixed(0)} required)'
-                              : 'Instant deduction from your wallet',
+                          _hasActiveSubscription == false
+                              ? 'Active subscription required to pay via Wallet'
+                              : isWalletInsufficient
+                                  ? 'Low balance (Min ₹${tiffinCharge.toStringAsFixed(0)} required)'
+                                  : 'Instant deduction from your wallet',
                           style: TextStyle(
                             fontSize: 12,
-                            color: isWalletInsufficient
+                            color: (_hasActiveSubscription == false ||
+                                    isWalletInsufficient)
                                 ? const Color(0xFFEF4444)
                                 : Colors.grey.shade600,
-                            fontWeight: isWalletInsufficient ? FontWeight.w600 : FontWeight.w500,
+                            fontWeight: (_hasActiveSubscription == false ||
+                                    isWalletInsufficient)
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                           ),
                         ),
                       ],
@@ -1522,6 +1813,105 @@ class _CartScreenState extends State<CartScreen> {
               ),
             ),
           ),
+          if (_selectedPaymentMethod == 'WALLET' &&
+              _hasActiveSubscription == false) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: Color(0xFFDC2626),
+                        size: 18,
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Subscription Required for Wallet',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF991B1B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'You need an active meal subscription to pay using Wallet. Buy a plan or use Cash on Delivery (COD) to place your order now.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF7F1D1D),
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _openSubscriptionPlans,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFEF4444),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Text(
+                            'Buy Plan',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            setState(() {
+                              _selectedPaymentMethod = 'COD';
+                            });
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0F172A),
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Text(
+                            'Switch to COD',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1530,11 +1920,7 @@ class _CartScreenState extends State<CartScreen> {
   // ── Checkout Bottom Bar ──────────────────────────────────────────────────────
 
   Widget _buildCheckoutBar() {
-    final tiffinCharge = _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
-    final totalBill = _cart.grandTotal > 0
-        ? _cart.grandTotal
-        : (_cart.subtotal + tiffinCharge + _cart.deliveryFee + _cart.taxAmount);
-    final payableAmount = totalBill;
+    final payableAmount = _payableAmount;
     final bool isCod = _selectedPaymentMethod == 'COD';
 
     return SafeArea(

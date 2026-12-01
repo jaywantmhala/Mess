@@ -8,8 +8,6 @@ import '../services/cart_service.dart';
 import '../models/cart.dart';
 import '../widgets/view_cart_bar.dart';
 import '../utils/app_config.dart';
-import '../services/hotel_service.dart';
-import 'customer_subscription_screen.dart';
 import 'cart_screen.dart';
 
 class HotelMenuScreen extends StatefulWidget {
@@ -30,7 +28,6 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
   late ScrollController _scrollController;
   bool _isScrolled = false;
   bool _isLoadingMenu = true;
-  bool? _hasActiveSubscription;
 
   List<Map<String, dynamic>> _menuItems = [];
   CartSummary? _cartSummary;
@@ -70,19 +67,6 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
       }
     } catch (e) {
       debugPrint('Failed to load cart: $e');
-    }
-  }
-
-  Future<void> _fetchSubscriptionStatus() async {
-    try {
-      final hasSub = await HotelService.instance.hasActiveSubscription();
-      if (mounted) {
-        setState(() {
-          _hasActiveSubscription = hasSub;
-        });
-      }
-    } catch (e) {
-      debugPrint('Failed to load subscription status: $e');
     }
   }
 
@@ -127,196 +111,7 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
     }
   }
 
-  Future<bool> _verifyCustomerSubscription() async {
-    if (_hasActiveSubscription == true) {
-      return true;
-    }
-
-    // If status is not yet loaded, show checking progress dialog
-    if (_hasActiveSubscription == null) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogCtx) => PopScope(
-          canPop: false,
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.12),
-                    blurRadius: 16,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: zomatoRed,
-                    ),
-                  ),
-                  SizedBox(width: 14),
-                  Text(
-                    'Checking subscription...',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: textDark,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final hasSub = await HotelService.instance.hasActiveSubscription();
-      if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-        setState(() {
-          _hasActiveSubscription = hasSub;
-        });
-      }
-      return hasSub;
-    }
-
-    // If recorded as false, do a fresh check from server in case user recently subscribed
-    final hasSub = await HotelService.instance.hasActiveSubscription();
-    if (mounted) {
-      setState(() {
-        _hasActiveSubscription = hasSub;
-      });
-    }
-    return hasSub;
-  }
-
-  void _showSubscriptionRequiredDialog() {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: zomatoRed.withOpacity(0.2),
-                    width: 2,
-                  ),
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.card_membership_rounded,
-                    color: zomatoRed,
-                    size: 34,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Subscription Required',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: textDark,
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'You must have an active meal subscription to order dishes from this mess. Please buy a subscription to continue.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: textGrey,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    Navigator.of(dialogCtx).pop();
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const CustomerSubscriptionScreen(),
-                      ),
-                    );
-                    if (mounted) {
-                      await _fetchSubscriptionStatus();
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: zomatoRed,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    'Buy Subscription',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: textGrey,
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Future<void> _handleAddToCart(Map<String, dynamic> item) async {
-    // 1. Check if customer has bought an active subscription
-    final bool hasSub = await _verifyCustomerSubscription();
-    if (!hasSub) {
-      _showSubscriptionRequiredDialog();
-      return;
-    }
-
-    // 2. Customer has an active subscription -> continue as it is
     final bool isCustomisable = item['isCustomisable'] == true ||
         (item['mandatoryItems'] != null &&
             (item['mandatoryItems'] as List).isNotEmpty) ||
@@ -1000,7 +795,6 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
       });
     _fetchMenu();
     _loadCart();
-    _fetchSubscriptionStatus();
   }
 
   @override
@@ -2106,13 +1900,7 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
                 borderRadius: const BorderRadius.horizontal(
                   right: Radius.circular(8),
                 ),
-                onTap: () {
-                  if (_hasActiveSubscription == false) {
-                    _showSubscriptionRequiredDialog();
-                    return;
-                  }
-                  _updateCartQuantity(itemId, qty + 1);
-                },
+                onTap: () => _updateCartQuantity(itemId, qty + 1),
                 child: const SizedBox.expand(
                   child: Center(
                     child: Text(

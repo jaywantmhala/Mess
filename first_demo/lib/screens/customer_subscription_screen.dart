@@ -1,9 +1,7 @@
 // lib/screens/customer_subscription_screen.dart
 
-import 'package:flutter/material.dart';
-
-/* TEMPORARILY COMMENTED OUT: "Your Plans" Screen and related imports
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../services/hotel_service.dart';
 import '../services/address_service.dart';
@@ -1897,23 +1895,4 @@ color: _greySub,
 
 }
 
-}
-
-*/
-
-// Placeholder while "Your Plans" screen is temporarily disabled
-class CustomerSubscriptionScreen extends StatelessWidget {
-  const CustomerSubscriptionScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Plans'),
-      ),
-      body: const Center(
-        child: Text('Plans screen is temporarily disabled.'),
-      ),
-    );
-  }
 }

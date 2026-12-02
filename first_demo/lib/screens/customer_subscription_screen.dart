@@ -44,12 +44,25 @@ static const Color _activeBg     = Color(0xFFFFF7ED);
 
 static const Color _popularTag   = Color(0xFFFFF0E6);
 
-static const double _paymentGatewayCharge = 2.32;
+static const double _paymentGatewayChargePercent = 2.36;
 
+int _gatewayChargePaise(int basePaise) {
+  if (basePaise <= 0) return 0;
+  return (basePaise * _paymentGatewayChargePercent / 100).round();
+}
 
+double _gatewayChargeForPlan(SubscriptionPlan plan) {
+  final int basePaise = (plan.price * 100).round();
+  return _gatewayChargePaise(basePaise) / 100.0;
+}
+
+double _totalPayableForAmount(double basePrice) {
+  final int basePaise = (basePrice * 100).round();
+  return (basePaise + _gatewayChargePaise(basePaise)) / 100.0;
+}
 
 double _totalPayableForPlan(SubscriptionPlan plan) {
-  return double.parse((plan.price + _paymentGatewayCharge).toStringAsFixed(2));
+  return _totalPayableForAmount(plan.price);
 }
 
 String _formatPlanPrice(double amount) {
@@ -1485,7 +1498,7 @@ children: [
 
 const Text(
 
-'Payment Gateway Charges',
+'Payment Gateway Charges (2.36%)',
 
 style: TextStyle(
 
@@ -1501,7 +1514,7 @@ fontWeight: FontWeight.w600,
 
 Text(
 
-'₹${_paymentGatewayCharge.toStringAsFixed(2)}',
+'₹${_gatewayChargeForPlan(selectedPlan).toStringAsFixed(2)}',
 
 style: const TextStyle(
 
@@ -1661,7 +1674,7 @@ selectedPlan != null
 
     ? '₹${_totalPayableForPlan(selectedPlan).toStringAsFixed(2)}'
 
-    : '₹${(199.0 + _paymentGatewayCharge).toStringAsFixed(2)}',
+    : '₹${_totalPayableForAmount(199.0).toStringAsFixed(2)}',
 
 style: const TextStyle(
 
@@ -1713,6 +1726,7 @@ const Icon(Icons.chevron_right_rounded, color: _white, size: 20),
 
 Widget _buildPlanCard(SubscriptionPlan plan, bool isSelected, int index) {
 
+final double gatewayCharge = _gatewayChargeForPlan(plan);
 final double totalPayable = _totalPayableForPlan(plan);
 
 return GestureDetector(
@@ -2025,7 +2039,7 @@ Expanded(
 
 child: Text(
 
-'Plan ₹${_formatPlanPrice(plan.price)} + ₹${_paymentGatewayCharge.toStringAsFixed(2)} Gateway Fee',
+'Plan ₹${_formatPlanPrice(plan.price)} + ₹${gatewayCharge.toStringAsFixed(2)} Gateway Fee (2.36%)',
 
 style: const TextStyle(
 

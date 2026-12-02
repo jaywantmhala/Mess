@@ -33,7 +33,7 @@ $longitude = isset($input['longitude']) ? (float)$input['longitude'] : null;
 
 $pdo = getDBConnection();
 
-if ($latitude !== null && $longitude !== null) {
+if ($latitude !== null && $longitude !== null && abs($latitude) > 0.0001 && abs($longitude) > 0.0001) {
     $stmt = $pdo->prepare("
         UPDATE drivers 
         SET is_online = :is_online, latitude = :latitude, longitude = :longitude, updated_at = NOW()

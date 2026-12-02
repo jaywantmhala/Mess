@@ -434,6 +434,33 @@ function createTables(PDO $pdo): void {
         $pdo->exec("ALTER TABLE `drivers` ADD COLUMN `fcm_token` VARCHAR(255) DEFAULT NULL");
     } catch (PDOException $e) {}
 
+    // Ensure drivers table supports nullable vendor_id (NULL for self-registered individual drivers)
+    try {
+        $pdo->exec("ALTER TABLE `drivers` ADD COLUMN `vendor_id` INT UNSIGNED DEFAULT NULL AFTER `id`");
+    } catch (PDOException $e) {}
+
+    // Create driver_dispatch_requests table for nearest-driver cascade dispatch
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `driver_dispatch_requests` (
+            `id`           INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+            `order_id`     INT UNSIGNED  NOT NULL,
+            `hotel_id`     INT UNSIGNED  NOT NULL,
+            `vendor_id`    INT UNSIGNED  NOT NULL,
+            `driver_id`    INT UNSIGNED  NOT NULL,
+            `distance_km`  DECIMAL(8,2)  NOT NULL DEFAULT 0.00,
+            `sort_order`   INT UNSIGNED  NOT NULL DEFAULT 1,
+            `status`       ENUM('queued','pending','accepted','rejected','expired','cancelled') NOT NULL DEFAULT 'queued',
+            `offered_at`   DATETIME      DEFAULT NULL,
+            `expires_at`   DATETIME      DEFAULT NULL,
+            `responded_at` DATETIME      DEFAULT NULL,
+            `created_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            KEY `idx_dispatch_order_status` (`order_id`, `status`, `sort_order`),
+            KEY `idx_dispatch_driver_status` (`driver_id`, `status`),
+            KEY `idx_dispatch_expires` (`status`, `expires_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
     ensureServiceLocationTables($pdo);
 }
 

@@ -75,7 +75,17 @@ ServiceLocation? _serviceLocation;
 
 Map<String, dynamic>? _currentSub;
 
+MonthlyPlanRestriction? _monthlyRestriction;
+
 int _selectedIndex = 0; // Default selected plan: Monthly Plan
+
+bool _isPlanAllowed(SubscriptionPlan plan) {
+  if (!plan.isEligible) return false;
+  if (_monthlyRestriction?.monthlyOnlyRequired == true && plan.isShortTrialPlan) {
+    return false;
+  }
+  return true;
+}
 
 bool _isLoading = true;
 
@@ -165,6 +175,11 @@ setState(() {
 _plans = visiblePlans;
 
 _serviceLocation = result.serviceLocation;
+
+_monthlyRestriction = result.monthlyRestriction;
+
+final firstAllowedIdx = visiblePlans.indexWhere(_isPlanAllowed);
+_selectedIndex = firstAllowedIdx >= 0 ? firstAllowedIdx : 0;
 
 _isLoading = false;
 
@@ -1040,6 +1055,11 @@ await _processPaymentForPlan(selectedPlan.id);
     }
     if (targetPlan == null) return;
 
+    if (!_isPlanAllowed(targetPlan)) {
+      _showMonthlyLimitSnackBar();
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
@@ -1049,6 +1069,7 @@ await _processPaymentForPlan(selectedPlan.id);
       final orderResult = await PayUService.instance.createOrder(
         targetPlan.id,
         amount: totalPayable,
+        isSubscription: true,
       );
 
       if (!orderResult.success || orderResult.orderId == null) {
@@ -1335,6 +1356,11 @@ const SizedBox(height: 10),
 
 ],
 
+if (_monthlyRestriction?.monthlyOnlyRequired == true) ...[
+  _buildMonthlyShortPlanLimitBanner(_monthlyRestriction!),
+  const SizedBox(height: 12),
+],
+
 ...List.generate(_plans.length, (index) {
 
 final plan = _plans[index];
@@ -1599,7 +1625,9 @@ const SizedBox(height: 12),
 
 GestureDetector(
 
-onTap: (_isSubmitting || selectedPlan == null) ? null : _processPayment,
+onTap: (_isSubmitting || selectedPlan == null || !_isPlanAllowed(selectedPlan))
+    ? null
+    : _processPayment,
 
 child: Container(
 
@@ -1609,11 +1637,14 @@ width: double.infinity,
 
 decoration: BoxDecoration(
 
-color: _brandOrange,
+color: (selectedPlan != null && _isPlanAllowed(selectedPlan))
+    ? _brandOrange
+    : _greySub.withOpacity(0.45),
 
 borderRadius: BorderRadius.circular(20),
 
-boxShadow: [
+boxShadow: (selectedPlan != null && _isPlanAllowed(selectedPlan))
+    ? [
 
 BoxShadow(
 
@@ -1625,7 +1656,8 @@ offset: const Offset(0, 4),
 
 ),
 
-],
+]
+    : null,
 
 ),
 
@@ -1723,16 +1755,97 @@ const Icon(Icons.chevron_right_rounded, color: _white, size: 20),
 
 
 
+void _showMonthlyLimitSnackBar() {
+  final msg = _monthlyRestriction?.restrictionMessage ??
+      'You can only take one 2 Days / 7 Days plan per month. Please choose the 30 Days plan for this month.';
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(msg),
+      backgroundColor: const Color(0xFFB45309),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      duration: const Duration(seconds: 4),
+    ),
+  );
+}
+
+Widget _buildMonthlyShortPlanLimitBanner(MonthlyPlanRestriction restriction) {
+  final usedPlan = restriction.usedShortPlanName ?? '2 / 7 Days Plan';
+  return Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF7ED),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFFFDBA74), width: 1.2),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFED7AA).withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(Icons.event_busy_rounded, color: Color(0xFFC2410C), size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Monthly Short-Plan Limit Reached',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF9A3412),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'You have already taken "$usedPlan" this month. Only one 2 Days / 7 Days plan is allowed per calendar month — please choose the 30 Days plan to continue.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF7C2D12),
+                  height: 1.35,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 // ── Helper: Single Subscription Option Card ────────────────────────────────
 
 Widget _buildPlanCard(SubscriptionPlan plan, bool isSelected, int index) {
 
+final bool isAllowed = _isPlanAllowed(plan);
+final bool effectiveSelected = isSelected && isAllowed;
 final double gatewayCharge = _gatewayChargeForPlan(plan);
 final double totalPayable = _totalPayableForPlan(plan);
 
 return GestureDetector(
 
-onTap: () => setState(() => _selectedIndex = index),
+onTap: () {
+  if (!isAllowed) {
+    final firstAllowedIdx = _plans.indexWhere(_isPlanAllowed);
+    if (firstAllowedIdx >= 0) {
+      setState(() => _selectedIndex = firstAllowedIdx);
+    }
+    _showMonthlyLimitSnackBar();
+    return;
+  }
+  setState(() => _selectedIndex = index);
+},
+
+child: Opacity(
+
+opacity: isAllowed ? 1.0 : 0.68,
 
 child: Stack(
 
@@ -1746,15 +1859,15 @@ padding: const EdgeInsets.all(16),
 
 decoration: BoxDecoration(
 
-color: isSelected ? _activeBg : _white,
+color: effectiveSelected ? _activeBg : (isAllowed ? _white : const Color(0xFFF8FAFC)),
 
 borderRadius: BorderRadius.circular(18),
 
 border: Border.all(
 
-color: isSelected ? _brandOrange : _cardBorder,
+color: effectiveSelected ? _brandOrange : _cardBorder,
 
-width: isSelected ? 1.6 : 1.2,
+width: effectiveSelected ? 1.6 : 1.2,
 
 ),
 
@@ -1762,7 +1875,7 @@ boxShadow: [
 
 BoxShadow(
 
-color: isSelected ? _brandOrange.withOpacity(0.08) : Colors.black.withOpacity(0.025),
+color: effectiveSelected ? _brandOrange.withOpacity(0.08) : Colors.black.withOpacity(0.025),
 
 blurRadius: 10,
 
@@ -1836,52 +1949,36 @@ Wrap(
   spacing: 6,
   runSpacing: 6,
   children: [
-    Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.restaurant_rounded, size: 12, color: Color(0xFF475569)),
-          const SizedBox(width: 4),
-          Text(
-            '${plan.totalDeliveries} Meals • ${plan.mealType}',
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF334155),
-            ),
-          ),
-        ],
-      ),
+    _buildPlanBadge(
+      icon: Icons.restaurant_rounded,
+      label: '${plan.totalDeliveries} Meals • ${plan.mealType}',
+      bgColor: const Color(0xFFF1F5F9),
+      borderColor: const Color(0xFFE2E8F0),
+      textColor: const Color(0xFF334155),
+      iconColor: const Color(0xFF475569),
     ),
-    Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFFDCFCE7),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF86EFAC)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.card_giftcard_rounded, size: 12, color: Color(0xFF15803D)),
-          const SizedBox(width: 4),
-          Text(
-            '+${plan.complementaryMeals} Complementary Meal',
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF15803D),
-            ),
-          ),
-        ],
-      ),
+    _buildPlanBadge(
+      icon: Icons.card_giftcard_rounded,
+      label: '+${plan.complementaryMeals} Complementary Meal',
+      bgColor: const Color(0xFFDCFCE7),
+      borderColor: const Color(0xFF86EFAC),
+      textColor: const Color(0xFF15803D),
     ),
+    _buildPlanBadge(
+      icon: Icons.local_offer_rounded,
+      label: '15% Offer Applied',
+      bgColor: const Color(0xFFFEF3C7),
+      borderColor: const Color(0xFFFCD34D),
+      textColor: const Color(0xFFB45309),
+    ),
+    if (!isAllowed)
+      _buildPlanBadge(
+        icon: Icons.lock_outline_rounded,
+        label: '1x/Month Used • Choose 30 Days',
+        bgColor: const Color(0xFFFEE2E2),
+        borderColor: const Color(0xFFFCA5A5),
+        textColor: const Color(0xFFB91C1C),
+      ),
   ],
 ),
 
@@ -1917,31 +2014,34 @@ const SizedBox(height: 6),
 
 
 
-// Radio Icon Button
+// Radio Icon Button or Lock Icon
 
-Container(
+if (!isAllowed)
+  const Icon(Icons.lock_rounded, color: Color(0xFFB91C1C), size: 22)
+else
+  Container(
 
-width: 22,
+  width: 22,
 
-height: 22,
+  height: 22,
 
-decoration: BoxDecoration(
+  decoration: BoxDecoration(
 
-shape: BoxShape.circle,
+  shape: BoxShape.circle,
 
-border: Border.all(
+  border: Border.all(
 
-color: isSelected ? _brandOrange : _greySub.withOpacity(0.5),
+  color: effectiveSelected ? _brandOrange : _greySub.withOpacity(0.5),
 
-width: isSelected ? 6 : 1.5,
+  width: effectiveSelected ? 6 : 1.5,
 
-),
+  ),
 
-color: _white,
+  color: _white,
 
-),
+  ),
 
-),
+  ),
 
 ],
 
@@ -2019,7 +2119,7 @@ padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
 
 decoration: BoxDecoration(
 
-color: isSelected
+color: effectiveSelected
 
     ? Colors.white.withValues(alpha: 0.85)
 
@@ -2029,7 +2129,7 @@ borderRadius: BorderRadius.circular(10),
 
 border: Border.all(
 
-color: isSelected
+color: effectiveSelected
 
     ? const Color(0xFFFED7AA)
 
@@ -2101,7 +2201,7 @@ fontWeight: FontWeight.w900,
 
 // Top Right Tag Badge: "Most Popular"
 
-if (index == 0)
+if (index == 0 && isAllowed)
 
 Positioned(
 
@@ -2153,11 +2253,46 @@ color: _brandOrange,
 
 ),
 
+),
+
 );
 
 }
 
 
+
+Widget _buildPlanBadge({
+  required IconData icon,
+  required String label,
+  required Color bgColor,
+  required Color borderColor,
+  required Color textColor,
+  Color? iconColor,
+}) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    decoration: BoxDecoration(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: borderColor),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: iconColor ?? textColor),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: textColor,
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 // ── Helper: Bottom Trust Badge Item ────────────────────────────────────────
 

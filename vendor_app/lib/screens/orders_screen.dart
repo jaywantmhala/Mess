@@ -8,6 +8,7 @@ import '../services/order_service.dart';
 import '../services/auth_service.dart';
 import '../services/websocket_service.dart';
 import '../widgets/vendor_order_chat_sheet.dart';
+import '../widgets/driver_dispatch_sheet.dart';
 import '../theme/app_theme.dart';
 import 'vendor_order_tracking_screen.dart';
 
@@ -305,6 +306,33 @@ class _OrdersScreenState extends State<OrdersScreen>
           }
         } catch (e) {
           debugPrint('Error updating status from WS: $e');
+        }
+      } else if (event == 'DISPATCH_STATUS_UPDATED') {
+        try {
+          final orderId = int.tryParse(eventData['order_id']?.toString() ?? '') ?? 0;
+          final dispStatus = eventData['dispatch_status']?.toString();
+          if (orderId > 0 && mounted) {
+            setState(() {
+              for (var o in _orders) {
+                if (o.orderId == orderId) {
+                  o.dispatchStatus = dispStatus;
+                  o.dispatchDriverName = eventData['driver_name']?.toString();
+                  o.dispatchDistanceKm = eventData['distance_km'] != null
+                      ? double.tryParse(eventData['distance_km'].toString())
+                      : null;
+                  if (dispStatus == 'accepted') {
+                    o.status = 'accepted_by_driver';
+                  }
+                  break;
+                }
+              }
+            });
+            if (dispStatus == 'accepted') {
+              _loadOrders();
+            }
+          }
+        } catch (e) {
+          debugPrint('Error handling DISPATCH_STATUS_UPDATED: $e');
         }
       } else if (event == 'ORDER_ASSIGNED') {
         try {
@@ -640,7 +668,7 @@ class _OrdersScreenState extends State<OrdersScreen>
             const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: _DriverAssignmentSheetContent(
+          child: DriverDispatchSheet(
             orderId: orderId,
             onAssigned: _loadOrders,
           ),
@@ -1476,7 +1504,10 @@ class _ActionButtons extends StatelessWidget {
           if (s == 'ready') ...[
             Expanded(
               child: _SolidBtn(
-                label: '🏍  Assign Driver',
+                label: (order.dispatchStatus == 'pending' &&
+                        (order.dispatchDriverName ?? '').isNotEmpty)
+                    ? '📡 Requested: ${order.dispatchDriverName}'
+                    : '🏍 Transfer to Driver',
                 color: _kRed,
                 onTap: () => onAssignDriver(order.orderId),
               ),
@@ -1744,206 +1775,6 @@ class _EmptyState extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-// ─── Driver Assignment Sheet (unchanged logic, updated style) ─────────────────
-
-class _DriverAssignmentSheetContent extends StatefulWidget {
-  const _DriverAssignmentSheetContent({
-    required this.orderId,
-    required this.onAssigned,
-  });
-  final int orderId;
-  final VoidCallback onAssigned;
-
-  @override
-  State<_DriverAssignmentSheetContent> createState() =>
-      _DriverAssignmentSheetContentState();
-}
-
-class _DriverAssignmentSheetContentState
-    extends State<_DriverAssignmentSheetContent> {
-  bool _isLoading = true;
-  List<DriverOnline> _drivers = [];
-  int? _assigningDriverId;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchDrivers();
-  }
-
-  Future<void> _fetchDrivers() async {
-    final list = await OrderService.instance.getOnlineDrivers();
-    if (mounted) setState(() { _drivers = list; _isLoading = false; });
-  }
-
-  Future<void> _assignDriver(int driverId) async {
-    setState(() => _assigningDriverId = driverId);
-    final success =
-        await OrderService.instance.assignDriver(widget.orderId, driverId);
-    if (!mounted) return;
-    setState(() => _assigningDriverId = null);
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Order successfully assigned to driver!'),
-        backgroundColor: AppColors.success,
-      ));
-      widget.onAssigned();
-      Navigator.pop(context);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Failed to assign driver. Please try again.'),
-        backgroundColor: AppColors.error,
-      ));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget body;
-    if (_isLoading) {
-      body = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary)),
-      );
-    } else if (_drivers.isEmpty) {
-      body = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.sports_motorsports_outlined,
-                size: 48, color: AppColors.textHint),
-            SizedBox(height: 12),
-            Text('No available drivers online right now.',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textSecondary),
-                textAlign: TextAlign.center),
-            SizedBox(height: 4),
-            Text('Toggle a driver account online or complete manually.',
-                style: TextStyle(fontSize: 12, color: AppColors.textHint),
-                textAlign: TextAlign.center),
-          ],
-        ),
-      );
-    } else {
-      final cards = <Widget>[];
-      for (final d in _drivers) {
-        final isAssigning = _assigningDriverId == d.id;
-        final bool isBusy = d.activeOrderCount >= 1;
-        cards.add(Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isBusy ? Colors.red.shade50.withValues(alpha: 0.5) : Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: isBusy ? Colors.red.shade200 : Colors.grey.shade200),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isBusy ? AppColors.error.withValues(alpha: 0.1) : AppColors.primary.withValues(alpha: 0.08),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.sports_motorsports_rounded,
-                    color: isBusy ? AppColors.error : AppColors.primary),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(d.fullName,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: AppColors.ink)),
-                    const SizedBox(height: 2),
-                    Text('Vehicle: ${d.vehicleNumber}',
-                        style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary)),
-                    const SizedBox(height: 2),
-                    Text(
-                      isBusy ? 'Busy (1 active order in progress)' : 'Available (0 active orders)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isBusy ? AppColors.error : AppColors.success,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isBusy ? Colors.grey.shade400 : AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 8),
-                  minimumSize: const Size(70, 36),
-                ),
-                onPressed: (isAssigning || isBusy) ? null : () => _assignDriver(d.id),
-                child: isAssigning
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                    : Text(isBusy ? 'Busy' : 'Assign',
-                        style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ));
-      }
-      body = SingleChildScrollView(
-          child:
-              Column(mainAxisSize: MainAxisSize.min, children: cards));
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Assign Driver — Order #${widget.orderId}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                      color: AppColors.ink),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close, color: AppColors.textHint),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-          const Divider(height: 20),
-          body,
-        ],
-      ),
     );
   }
 }

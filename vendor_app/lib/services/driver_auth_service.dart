@@ -1,6 +1,7 @@
 // lib/services/driver_auth_service.dart
 import 'dart:convert';
 import 'dart:io';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/driver.dart';
@@ -39,9 +40,25 @@ class DriverAuthService {
     required String confirmPassword,
     required String vehicleNumber,
     required String phoneNumber,
+    double? latitude,
+    double? longitude,
   }) async {
     try {
       final fcmToken = await FcmService.instance.getToken();
+      double? lat = latitude;
+      double? lng = longitude;
+      if (lat == null || lng == null) {
+        try {
+          final permission = await Geolocator.checkPermission();
+          if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
+            final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.medium)
+                .timeout(const Duration(seconds: 3));
+            lat = pos.latitude;
+            lng = pos.longitude;
+          }
+        } catch (_) {}
+      }
+
       final Map<String, dynamic> reqBody = {
         'full_name': fullName.trim(),
         'email': email.trim().toLowerCase(),
@@ -50,6 +67,10 @@ class DriverAuthService {
         'vehicle_number': vehicleNumber.trim(),
         'phone_number': phoneNumber.trim(),
       };
+      if (lat != null && lng != null && lat != 0.0 && lng != 0.0) {
+        reqBody['latitude'] = lat;
+        reqBody['longitude'] = lng;
+      }
       if (fcmToken != null && fcmToken.isNotEmpty) {
         reqBody['fcm_token'] = fcmToken;
       }
@@ -175,6 +196,10 @@ class DriverAuthService {
             vehicleNumber: saved.vehicleNumber,
             phoneNumber: saved.phoneNumber,
             isOnline: isOnline,
+            totalDeliveries: saved.totalDeliveries,
+            completionRate: saved.completionRate,
+            rating: saved.rating,
+            yearsOnPlatform: saved.yearsOnPlatform,
           );
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(_kDriver, jsonEncode(updated.toJson()));

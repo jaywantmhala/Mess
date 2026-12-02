@@ -374,6 +374,7 @@ try {
     ", $report);
 
     ensureColumns($pdo, 'drivers', [
+        'vendor_id'      => 'INT UNSIGNED DEFAULT NULL',
         'full_name'      => 'VARCHAR(255) NOT NULL',
         'email'          => 'VARCHAR(255) DEFAULT NULL',
         'phone_number'   => 'VARCHAR(20) DEFAULT NULL',
@@ -445,6 +446,30 @@ try {
         'tiffin_returned_driver_id' => 'INT UNSIGNED DEFAULT NULL',
         'tiffin_returned_at'        => 'DATETIME DEFAULT NULL',
     ], $report, $totalColsChecked, $totalColsAdded);
+
+
+    // =========================================================================
+    // 7B. DRIVER_DISPATCH_REQUESTS TABLE
+    // =========================================================================
+    verifyTable($pdo, 'driver_dispatch_requests', "
+        CREATE TABLE IF NOT EXISTS `driver_dispatch_requests` (
+            `id`           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `order_id`     INT UNSIGNED NOT NULL,
+            `hotel_id`     INT UNSIGNED NOT NULL,
+            `vendor_id`    INT UNSIGNED NOT NULL,
+            `driver_id`    INT UNSIGNED NOT NULL,
+            `distance_km`  DECIMAL(8,2) NOT NULL DEFAULT 0.00,
+            `sort_order`   INT UNSIGNED NOT NULL DEFAULT 1,
+            `status`       ENUM('queued','pending','accepted','rejected','expired','cancelled') NOT NULL DEFAULT 'queued',
+            `offered_at`   DATETIME DEFAULT NULL,
+            `expires_at`   DATETIME DEFAULT NULL,
+            `responded_at` DATETIME DEFAULT NULL,
+            `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY `idx_dispatch_order_status` (`order_id`, `status`, `sort_order`),
+            KEY `idx_dispatch_driver_status` (`driver_id`, `status`),
+            KEY `idx_dispatch_expires` (`status`, `expires_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ", $report);
 
 
     // =========================================================================

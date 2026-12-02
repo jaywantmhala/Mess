@@ -25,6 +25,8 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
   late PageController _pageController;
   late List<Widget> _tabs;
   OverlayEntry? _assignmentOverlay;
+  Timer? _assignmentTimer;
+  int? _activeOfferOrderId;
   OverlayEntry? _tiffinOverlay;
   StreamSubscription? _wsSubscription;
   final TextEditingController _tiffinOtpController = TextEditingController();
@@ -102,8 +104,19 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
 
         if (eventData == null) return;
 
-        if (event == 'ORDER_ASSIGNED' || event == 'order_assigned') {
+        if (event == 'ORDER_ASSIGNED' ||
+            event == 'order_assigned' ||
+            event == 'DRIVER_ORDER_REQUEST' ||
+            event == 'driver_order_request') {
           _showAssignmentNotification(eventData);
+        } else if (event == 'DRIVER_REQUEST_CANCELLED') {
+          final cancelledOrderId = eventData is Map
+              ? (int.tryParse((eventData['order_id'] ?? '').toString()) ?? 0)
+              : 0;
+          if (_activeOfferOrderId == null || cancelledOrderId == 0 || cancelledOrderId == _activeOfferOrderId) {
+            _dismissAssignmentOverlay();
+          }
+          _ordersTabKey.currentState?.reload();
         } else if (event == 'tiffin-return-required' || event == 'PENDING_TIFFIN_RETURN') {
           showTiffinReturnPopup(eventData);
         } else if (event == 'TIFFIN_RETURN_CONFIRMED' || event == 'tiffin-return-completed') {
@@ -704,35 +717,38 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
     }
   }
 
+  void _dismissAssignmentOverlay() {
+    _assignmentTimer?.cancel();
+    _assignmentTimer = null;
+    _activeOfferOrderId = null;
+    WebSocketService.instance.stopAlertSound();
+    _assignmentOverlay?.remove();
+    _assignmentOverlay = null;
+  }
+
   void _showAssignmentNotification(dynamic orderData) {
     if (!mounted) return;
-    // Dismiss any existing overlay
-    if (_assignmentOverlay != null) {
-      WebSocketService.instance.stopAlertSound();
-      _assignmentOverlay?.remove();
-      _assignmentOverlay = null;
-    }
+    _dismissAssignmentOverlay();
 
-    final orderId = orderData['order_id'] ?? 0;
-    final hotelName = (orderData['hotel_name'] ?? 'Restaurant') as String;
-    final grandTotal = double.tryParse((orderData['grand_total'] ?? 0).toString()) ?? 0.0;
-
-    // Note: WebSocketService._handleMessage() already calls _playAlertSound()
-    // automatically when ORDER_ASSIGNED event is received, so no need to call it here.
+    final orderId = int.tryParse((orderData['order_id'] ?? 0).toString()) ?? 0;
+    final hotelName = (orderData['hotel_name'] ?? 'Restaurant').toString();
+    final pickupAddress = (orderData['pickup_address'] ?? orderData['hotel_address'] ?? '').toString();
+    final distanceKm = double.tryParse((orderData['distance_km'] ?? orderData['pickup_distance'] ?? 0).toString()) ?? 0.0;
+    final grandTotal = double.tryParse((orderData['driver_earning'] ?? orderData['grand_total'] ?? 0).toString()) ?? 0.0;
+    final timeoutSecs = (int.tryParse((orderData['expires_in_seconds'] ?? 30).toString()) ?? 30).clamp(5, 60);
+    _activeOfferOrderId = orderId;
 
     _assignmentOverlay = OverlayEntry(
       builder: (context) {
         return Positioned.fill(
           child: Stack(
             children: [
-              // Full-screen blurred backdrop
               BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                 child: Container(
                   color: Colors.black.withOpacity(0.55),
                 ),
               ),
-              // Centered Popup Card
               Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24.0),
@@ -741,36 +757,38 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
                     child: _DriverNotificationOverlayContent(
                       orderId: orderId,
                       hotelName: hotelName,
+                      pickupAddress: pickupAddress,
+                      distanceKm: distanceKm,
                       grandTotal: grandTotal,
-                      onClose: () {
-                        WebSocketService.instance.stopAlertSound();
-                        _assignmentOverlay?.remove();
-                        _assignmentOverlay = null;
-                      },
+                      timeoutSeconds: timeoutSecs,
+                      onClose: _dismissAssignmentOverlay,
                       onReject: () async {
-                        WebSocketService.instance.stopAlertSound();
-                        _assignmentOverlay?.remove();
-                        _assignmentOverlay = null;
-                        // Reject the order
-                        await DriverOrderService.instance.updateOrderStatus(
+                        _dismissAssignmentOverlay();
+                        await DriverOrderService.instance.respondToOrderRequest(
                           orderId: orderId,
-                          status: 'rejected_by_driver',
+                          action: 'reject',
                         );
-                        // Refresh orders tab
                         _ordersTabKey.currentState?.reload();
                       },
                       onAccept: () async {
-                        WebSocketService.instance.stopAlertSound();
-                        _assignmentOverlay?.remove();
-                        _assignmentOverlay = null;
-                        // Accept the order
-                        await DriverOrderService.instance.updateOrderStatus(
+                        _dismissAssignmentOverlay();
+                        final res = await DriverOrderService.instance.respondToOrderRequest(
                           orderId: orderId,
-                          status: 'accepted_by_driver',
+                          action: 'accept',
                         );
-                        // Refresh orders tab first, then navigate there
                         _ordersTabKey.currentState?.reload();
-                        _onTabSelected(1); // Navigate to Orders Tab
+                        if (!mounted) return;
+                        if (res['success'] == true) {
+                          _onTabSelected(1);
+                        } else {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(res['message']?.toString() ?? 'Request expired or already accepted.'),
+                              backgroundColor: AppColors.error,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
                       },
                     ),
                   ),
@@ -785,12 +803,14 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
     final overlayState = Overlay.of(context);
     overlayState.insert(_assignmentOverlay!);
 
-    // Auto-dismiss after 30 seconds
-    Timer(const Duration(seconds: 30), () {
-      if (_assignmentOverlay != null) {
-        WebSocketService.instance.stopAlertSound();
-        _assignmentOverlay?.remove();
-        _assignmentOverlay = null;
+    _assignmentTimer = Timer(Duration(seconds: timeoutSecs), () {
+      if (_assignmentOverlay != null && _activeOfferOrderId == orderId) {
+        _dismissAssignmentOverlay();
+        DriverOrderService.instance.respondToOrderRequest(
+          orderId: orderId,
+          action: 'timeout',
+        );
+        _ordersTabKey.currentState?.reload();
       }
     });
   }
@@ -798,9 +818,7 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
   @override
   void dispose() {
     _tiffinOtpController.dispose();
-    WebSocketService.instance.stopAlertSound();
-    _assignmentOverlay?.remove();
-    _assignmentOverlay = null;
+    _dismissAssignmentOverlay();
     _wsSubscription?.cancel();
     _pageController.dispose();
     for (final c in _iconControllers) {
@@ -909,7 +927,10 @@ class _NavItem {
 class _DriverNotificationOverlayContent extends StatefulWidget {
   final int orderId;
   final String hotelName;
+  final String pickupAddress;
+  final double distanceKm;
   final double grandTotal;
+  final int timeoutSeconds;
   final VoidCallback onClose;
   final VoidCallback onReject;
   final VoidCallback onAccept;
@@ -917,7 +938,10 @@ class _DriverNotificationOverlayContent extends StatefulWidget {
   const _DriverNotificationOverlayContent({
     required this.orderId,
     required this.hotelName,
+    this.pickupAddress = '',
+    this.distanceKm = 0.0,
     required this.grandTotal,
+    this.timeoutSeconds = 30,
     required this.onClose,
     required this.onReject,
     required this.onAccept,
@@ -970,10 +994,10 @@ class _DriverNotificationOverlayContentState
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Draining timer animation (30 seconds)
+    // Draining timer animation
     _timerController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 30),
+      duration: Duration(seconds: widget.timeoutSeconds),
     )..forward();
   }
 
@@ -1157,6 +1181,29 @@ class _DriverNotificationOverlayContentState
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          if (widget.pickupAddress.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.pickupAddress,
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.65),
+                                fontSize: 11,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                          if (widget.distanceKm > 0 && widget.distanceKm < 9000) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              '${widget.distanceKm.toStringAsFixed(1)} km from you',
+                              style: const TextStyle(
+                                color: AppColors.primaryLight,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

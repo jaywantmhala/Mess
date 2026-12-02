@@ -18,6 +18,7 @@ class DriverOrdersTab extends StatefulWidget {
 class DriverOrdersTabState extends State<DriverOrdersTab> {
   bool _isLoading = true;
   List<DriverOrder> _orders = [];
+  List<DriverOrderRequest> _pendingRequests = [];
   String _selectedFilter = 'All Orders'; // 'All Orders', 'Active', 'Completed'
   StreamSubscription? _wsSubscription;
   StreamSubscription<Position>? _positionSubscription;
@@ -52,10 +53,11 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
 
   Future<void> _loadOrders() async {
     setState(() => _isLoading = true);
-    final list = await DriverOrderService.instance.fetchOrders();
+    final res = await DriverOrderService.instance.fetchOrdersWithRequests();
     if (mounted) {
       setState(() {
-        _orders = list;
+        _orders = res.orders;
+        _pendingRequests = res.pendingRequests;
         _isLoading = false;
       });
       _checkAndManageLocationSharing();
@@ -70,6 +72,10 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
 
       if (event == 'ORDER_ASSIGNED') {
         _handleOrderAssigned(eventData);
+      } else if (event == 'DRIVER_ORDER_REQUEST' ||
+          event == 'driver_order_request' ||
+          event == 'DRIVER_REQUEST_CANCELLED') {
+        _loadOrders();
       } else if (event == 'ORDER_STATUS_UPDATED') {
         _handleStatusUpdated(eventData);
       }
@@ -194,10 +200,35 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
     }
   }
 
+  Future<void> _respondToOffer(DriverOrderRequest req, String action) async {
+    final res = await DriverOrderService.instance.respondToOrderRequest(
+      orderId: req.orderId,
+      action: action,
+    );
+    if (!mounted) return;
+    final ok = res['success'] == true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res['message']?.toString() ??
+              (ok ? 'Updated Order #${req.orderId}' : 'Unable to respond.'),
+        ),
+        backgroundColor: ok
+            ? (action == 'accept' ? _greenSuccess : _brandOrange)
+            : Colors.red.shade600,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+    _loadOrders();
+  }
+
   Future<void> _checkAndManageLocationSharing() async {
     bool hasActive = false;
     for (var o in _orders) {
-      if (o.status == 'picked_up' || o.status == 'arrived_at_customer') {
+      if (o.status == 'accepted_by_driver' ||
+          o.status == 'picked_up' ||
+          o.status == 'arrived_at_customer') {
         hasActive = true;
         break;
       }
@@ -489,19 +520,19 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator(color: _brandOrange))
-                  : displayOrders.isEmpty
+                  : (displayOrders.isEmpty && _pendingRequests.isEmpty)
                       ? _buildEmptyState()
                       : RefreshIndicator(
                           color: _brandOrange,
                           onRefresh: _loadOrders,
-                          child: ListView.builder(
+                          child: ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                             physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
-                            itemCount: displayOrders.length,
-                            itemBuilder: (context, index) {
-                              final order = displayOrders[index];
-                              return _buildOrderCard(order);
-                            },
+                            children: [
+                              if (_selectedFilter != 'Completed')
+                                ..._pendingRequests.map(_buildIncomingOfferCard),
+                              ...displayOrders.map(_buildOrderCard),
+                            ],
                           ),
                         ),
             ),
@@ -602,6 +633,119 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildIncomingOfferCard(DriverOrderRequest req) {
+    final distText = (req.distanceKm > 0 && req.distanceKm < 9000)
+        ? '${req.distanceKm.toStringAsFixed(1)} km away'
+        : 'Nearby pickup';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _brandOrange, width: 1.6),
+        boxShadow: [
+          BoxShadow(
+            color: _brandOrange.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _brandOrange.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'NEW REQUEST • $distText',
+                  style: const TextStyle(
+                    color: _brandOrange,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Order #${req.orderId}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: _ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            req.hotelName,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: _ink,
+            ),
+          ),
+          if (req.pickupAddress.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Pickup: ${req.pickupAddress}',
+              style: const TextStyle(fontSize: 12, color: _greySub),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (req.dropAddress.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Drop: ${req.dropAddress}',
+              style: const TextStyle(fontSize: 12, color: _greySub),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _respondToOffer(req, 'reject'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFDC3545),
+                    side: const BorderSide(color: Color(0xFFDC3545), width: 1.3),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text('Reject', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => _respondToOffer(req, 'accept'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _greenSuccess,
+                    foregroundColor: _white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text('Accept Pickup', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

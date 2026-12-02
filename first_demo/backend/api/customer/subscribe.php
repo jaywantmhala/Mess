@@ -105,6 +105,8 @@ try {
     $planDuration    = (int)$plan['duration'];
     $totalDeliveries = (int)$plan['total_deliveries'];
 
+    assertPlanPurchaseEligible($pdo, $customerId, $plan);
+
     // 2. Check if customer already has an active subscription
     $subQuery = $pdo->prepare("
         SELECT id FROM customer_subscriptions 

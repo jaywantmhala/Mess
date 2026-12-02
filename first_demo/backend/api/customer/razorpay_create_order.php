@@ -12,6 +12,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/razorpay.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -41,6 +42,7 @@ $customerId = (int)$payload['sub'];
 $body = json_decode(file_get_contents('php://input'), true);
 $planId = isset($body['plan_id']) ? (int)$body['plan_id'] : 1;
 $customAmount = isset($body['amount']) ? (float)$body['amount'] : null;
+$isSubscriptionRequest = !empty($body['is_subscription']) || ($customAmount === null || $customAmount <= 0);
 
 try {
     $pdo = getDBConnection();
@@ -49,31 +51,29 @@ try {
     $planName = 'Subscription Plan';
     $finalPrice = 199.00;
 
-    if ($customAmount !== null && $customAmount > 0) {
-        $finalPrice = round($customAmount, 2);
-        $planName = 'Food Delivery Order';
-    } else {
-        // Fetch subscription plan
-        $stmt = $pdo->prepare("SELECT id, plan_name, price, (status = 'active') AS is_active FROM plans WHERE id = ?");
+    if ($isSubscriptionRequest) {
+        // Fetch subscription plan and validate eligibility
+        $stmt = $pdo->prepare("SELECT id, plan_name, price, duration, (status = 'active') AS is_active FROM plans WHERE id = ?");
         $stmt->execute([$planId]);
         $plan = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$plan) {
-            $stmt = $pdo->prepare("SELECT id, plan_name, price, is_active FROM subscription_plans WHERE id = ?");
+            $stmt = $pdo->prepare("SELECT id, plan_name, price, duration, is_active FROM subscription_plans WHERE id = ?");
             $stmt->execute([$planId]);
             $plan = $stmt->fetch(PDO::FETCH_ASSOC);
         }
 
         if (!$plan) {
             $defaultPlans = [
-                1 => ['plan_name' => 'Monthly Plan', 'price' => 199.0],
-                2 => ['plan_name' => 'Quarterly Plan', 'price' => 499.0],
-                3 => ['plan_name' => 'Yearly Plan', 'price' => 1499.0],
+                1 => ['plan_name' => 'Monthly Plan', 'price' => 199.0, 'duration' => 30],
+                2 => ['plan_name' => 'Quarterly Plan', 'price' => 499.0, 'duration' => 90],
+                3 => ['plan_name' => 'Yearly Plan', 'price' => 1499.0, 'duration' => 365],
             ];
             $plan = [
                 'id'        => $planId,
                 'plan_name' => $defaultPlans[$planId]['plan_name'] ?? 'Monthly Subscription',
                 'price'     => $defaultPlans[$planId]['price'] ?? 199.0,
+                'duration'  => $defaultPlans[$planId]['duration'] ?? 30,
                 'is_active' => true,
             ];
         }
@@ -82,8 +82,15 @@ try {
             throw new Exception("Selected subscription plan is deactivated.", 422);
         }
 
+        assertPlanPurchaseEligible($pdo, $customerId, $plan);
+
         $planName   = $plan['plan_name'];
-        $finalPrice = (float)$plan['price'];
+        $finalPrice = ($customAmount !== null && $customAmount > 0)
+            ? round($customAmount, 2)
+            : (float)$plan['price'];
+    } else {
+        $finalPrice = round($customAmount, 2);
+        $planName = 'Food Delivery Order';
     }
 
     $amountFormatted = number_format($finalPrice, 2, '.', '');

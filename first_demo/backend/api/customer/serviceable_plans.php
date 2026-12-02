@@ -38,27 +38,30 @@ if (isset($body['customer_address']) && trim($body['customer_address']) !== '') 
 
 $pdo = getDBConnection();
 
-// Load saved address from token if request address is empty
-if ($customerAddr === '' && $lat === 0.0 && $lng === 0.0) {
-    require_once __DIR__ . '/../../helpers/jwt.php';
-    $token = JWT::getBearerToken();
-    if ($token) {
-        $payload = JWT::verify($token);
-        if ($payload && isset($payload['sub'])) {
-            $customerId = (int)$payload['sub'];
-            try {
-                $addrStmt = $pdo->prepare("SELECT full_address, latitude, longitude, pincode FROM customer_addresses WHERE customer_id = :cid ORDER BY is_default DESC, id DESC LIMIT 1");
-                $addrStmt->execute([':cid' => $customerId]);
-                $addrRow = $addrStmt->fetch(PDO::FETCH_ASSOC);
-                if ($addrRow) {
-                    if (!empty($addrRow['full_address'])) $customerAddr = $addrRow['full_address'];
-                    if (!empty($addrRow['latitude'])) $lat = (float)$addrRow['latitude'];
-                    if (!empty($addrRow['longitude'])) $lng = (float)$addrRow['longitude'];
-                    if (!empty($addrRow['pincode']) && $pincode === '') $pincode = $addrRow['pincode'];
-                }
-            } catch (Exception $e) {}
-        }
+// Always resolve customerId from JWT if present (for monthly plan limit & optional address fallback)
+$customerId = 0;
+require_once __DIR__ . '/../../helpers/jwt.php';
+$token = JWT::getBearerToken();
+if ($token) {
+    $payload = JWT::verify($token);
+    if ($payload && isset($payload['sub'])) {
+        $customerId = (int)$payload['sub'];
     }
+}
+
+// Load saved address from token if request address is empty
+if ($customerAddr === '' && $lat === 0.0 && $lng === 0.0 && $customerId > 0) {
+    try {
+        $addrStmt = $pdo->prepare("SELECT full_address, latitude, longitude, pincode FROM customer_addresses WHERE customer_id = :cid ORDER BY is_default DESC, id DESC LIMIT 1");
+        $addrStmt->execute([':cid' => $customerId]);
+        $addrRow = $addrStmt->fetch(PDO::FETCH_ASSOC);
+        if ($addrRow) {
+            if (!empty($addrRow['full_address'])) $customerAddr = $addrRow['full_address'];
+            if (!empty($addrRow['latitude'])) $lat = (float)$addrRow['latitude'];
+            if (!empty($addrRow['longitude'])) $lng = (float)$addrRow['longitude'];
+            if (!empty($addrRow['pincode']) && $pincode === '') $pincode = $addrRow['pincode'];
+        }
+    } catch (Exception $e) {}
 }
 
 // ── Google Maps Geocoding Fallback if lat/lng are 0 ─────────────────────────────
@@ -237,17 +240,19 @@ try {
     }
     unset($p);
 
-    $plans = enrichPlansWithComplementaryMetadata($plans);
+    $monthlyStatus = getCustomerMonthlyShortPlanStatus($pdo, $customerId);
+    $plans = enrichPlansWithComplementaryMetadata($plans, $monthlyStatus);
 
     $isServiceable = !empty($plans);
 
     sendSuccess(
         $isServiceable ? 'Serviceable plans retrieved successfully.' : 'No subscription plans are available in your location radius.',
         [
-            'serviceable'      => $isServiceable,
-            'sub_area'         => $resolvedLocation,
-            'service_location' => $resolvedLocation,
-            'plans'            => $plans
+            'serviceable'              => $isServiceable,
+            'sub_area'                 => $resolvedLocation,
+            'service_location'         => $resolvedLocation,
+            'monthly_plan_restriction' => $monthlyStatus,
+            'plans'                    => $plans
         ]
     );
 

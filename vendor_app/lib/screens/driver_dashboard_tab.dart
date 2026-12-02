@@ -1,6 +1,7 @@
 // lib/screens/driver_dashboard_tab.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import '../models/driver.dart';
 import '../services/driver_auth_service.dart';
 import '../services/driver_order_service.dart';
@@ -19,6 +20,8 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
   bool _isLoading = true;
   List<DriverOrder> _activeOrders = [];
   Timer? _gpsTimer;
+  Timer? _onlineLocationTimer;
+  StreamSubscription? _wsSubscription;
 
   // Design Tokens matching reference photo
   static const Color _brandOrange  = Color(0xFFF58220);
@@ -35,12 +38,62 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
   void initState() {
     super.initState();
     _loadProfile();
+    _wsSubscription = WebSocketService.instance.messages.listen((msg) {
+      final event = msg['event'] as String?;
+      if (event == 'ORDER_STATUS_UPDATED' ||
+          event == 'order_updated' ||
+          event == 'ORDER_ASSIGNED' ||
+          event == 'order_assigned' ||
+          event == 'DRIVER_ORDER_REQUEST' ||
+          event == 'driver_order_request') {
+        _fetchActiveOrders();
+      }
+    });
   }
 
   @override
   void dispose() {
     _gpsTimer?.cancel();
+    _onlineLocationTimer?.cancel();
+    _wsSubscription?.cancel();
     super.dispose();
+  }
+
+  Future<Position?> _captureCurrentPosition() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) return null;
+      }
+      if (permission == LocationPermission.deniedForever) return null;
+
+      return await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _syncLiveDriverLocation() async {
+    if (!_isOnline || !mounted) return;
+    final pos = await _captureCurrentPosition();
+    if (pos != null && _isOnline && mounted) {
+      await WebSocketService.instance.sendLocationUpdate(pos.latitude, pos.longitude);
+    }
+  }
+
+  void _manageOnlineLocationTimer() {
+    _onlineLocationTimer?.cancel();
+    if (!_isOnline || !mounted) return;
+    _syncLiveDriverLocation();
+    _onlineLocationTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      _syncLiveDriverLocation();
+    });
   }
 
   Future<void> _loadProfile() async {
@@ -53,6 +106,7 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
           _isLoading = false;
         });
       }
+      _manageOnlineLocationTimer();
       _fetchActiveOrders();
     } else {
       if (mounted) setState(() => _isLoading = false);
@@ -107,7 +161,15 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
 
   Future<void> _toggleOnlineStatus(bool online) async {
     setState(() => _isLoading = true);
-    final success = await DriverAuthService.instance.updateStatus(isOnline: online);
+    Position? pos;
+    if (online) {
+      pos = await _captureCurrentPosition();
+    }
+    final success = await DriverAuthService.instance.updateStatus(
+      isOnline: online,
+      latitude: pos?.latitude,
+      longitude: pos?.longitude,
+    );
     if (!mounted) return;
     setState(() {
       _isLoading = false;
@@ -115,6 +177,7 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
         _isOnline = online;
       }
     });
+    _manageOnlineLocationTimer();
     _manageGpsBroadcast();
   }
 

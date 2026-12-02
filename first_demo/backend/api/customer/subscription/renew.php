@@ -62,17 +62,25 @@ try {
         throw new Exception("Plan ID is required for subscription.", 422);
     }
 
-    // 2. Fetch the plan details
-    $planStmt = $pdo->prepare("SELECT plan_name, price, duration, total_deliveries, is_active FROM subscription_plans WHERE id = ? FOR UPDATE");
+    // 2. Fetch the plan details (check plans table first, fallback to subscription_plans)
+    $planStmt = $pdo->prepare("SELECT id, plan_name, price, duration, total_deliveries, (status = 'active') AS is_active FROM plans WHERE id = ? FOR UPDATE");
     $planStmt->execute([$targetPlanId]);
     $plan = $planStmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$plan) {
+        $planStmt = $pdo->prepare("SELECT id, plan_name, price, duration, total_deliveries, is_active FROM subscription_plans WHERE id = ? FOR UPDATE");
+        $planStmt->execute([$targetPlanId]);
+        $plan = $planStmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    if (!$plan) {
         throw new Exception("Plan not found.", 404);
     }
-    if (!$plan['is_active']) {
+    if (empty($plan['is_active'])) {
         throw new Exception("Plan is deactivated.", 422);
     }
+
+    assertPlanPurchaseEligible($pdo, $customerId, $plan);
 
     $planPrice = (float)$plan['price'];
     $duration = (int)$plan['duration'];

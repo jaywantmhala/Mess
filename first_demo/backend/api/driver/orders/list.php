@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/driver_dispatch_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -26,6 +27,8 @@ if (!$payload || !isset($payload['sub']) || ($payload['role'] ?? '') !== 'driver
 $driverId = (int)$payload['sub'];
 
 $pdo = getDBConnection();
+$pendingOffers = DriverDispatchHelper::getPendingOffersForDriver($pdo, $driverId);
+
 $stmt = $pdo->prepare("
     SELECT 
         o.order_id, 
@@ -68,4 +71,7 @@ foreach ($orders as &$order) {
     $order['customer_phone'] = $order['customer_phone'] ?? '';
 }
 
-sendSuccess('Assigned orders retrieved.', ['orders' => $orders]);
+sendSuccess('Assigned orders retrieved.', [
+    'orders'           => $orders,
+    'pending_requests' => $pendingOffers,
+]);

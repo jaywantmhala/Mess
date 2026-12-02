@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'login_screen.dart';
 import 'signup_screen.dart';
 import 'phone_auth_screen.dart';
+import 'driver_login_screen.dart';
+import 'driver_signup_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -53,6 +55,12 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
   void _goPhoneAuth() => Navigator.push(
       context, MaterialPageRoute(builder: (_) => const PhoneAuthScreen(role: 'vendor')));
+
+  void _goDriverSignup() => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => const DriverSignupScreen()));
+
+  void _goDriverLogin() => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => const DriverLoginScreen()));
 
   @override
   Widget build(BuildContext context) {
@@ -542,7 +550,107 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
+
+                  // 4. Individual Delivery Partner (Driver) Section
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: _white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFE5E7EB), width: 1.2),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: _brandOrange.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.delivery_dining_rounded,
+                                color: _brandOrange,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Delivery Partner',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: _ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Register as an individual driver & accept nearby pickups',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: _greySub,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _goDriverSignup,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: _brandOrange,
+                                  side: const BorderSide(color: _brandOrange, width: 1.4),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(vertical: 11),
+                                ),
+                                icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                                label: const Text(
+                                  'Register Driver',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: _goDriverLogin,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _ink,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(vertical: 11),
+                                ),
+                                icon: const Icon(Icons.login_rounded, size: 17),
+                                label: const Text(
+                                  'Driver Login',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
 
                   // ── 5. Footer Terms & Privacy Policy ───────────────────────
                   Row(

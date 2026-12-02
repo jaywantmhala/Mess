@@ -102,6 +102,9 @@ try {
     $planPrice       = 199.00;
 
     if ($plan) {
+        if (empty($plan['is_active'])) {
+            throw new Exception("Selected subscription plan is deactivated.", 422);
+        }
         $duration        = (int)$plan['duration'];
         $totalDeliveries = (int)$plan['total_deliveries'];
         $planName        = $plan['plan_name'];
@@ -109,7 +112,14 @@ try {
     } else {
         if ($planId === 2) { $duration = 90; $totalDeliveries = 90; $planName = 'Quarterly Plan'; $planPrice = 499.00; }
         elseif ($planId === 3) { $duration = 365; $totalDeliveries = 365; $planName = 'Yearly Plan'; $planPrice = 1499.00; }
+        $plan = [
+            'id'        => $planId,
+            'plan_name' => $planName,
+            'duration'  => $duration,
+        ];
     }
+
+    assertPlanPurchaseEligible($pdo, $customerId, $plan);
 
     // Record the UPI payment
     $insUpi = $pdo->prepare("

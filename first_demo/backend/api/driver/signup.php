@@ -54,19 +54,44 @@ if ($stmt->fetch()) {
     sendError('A driver account with this email already exists.', 409);
 }
 
+$latitude = isset($body['latitude']) ? (float)$body['latitude'] : null;
+$longitude = isset($body['longitude']) ? (float)$body['longitude'] : null;
+if ($latitude !== null && ($latitude < -90 || $latitude > 90 || abs($latitude) < 0.0001)) {
+    $latitude = null;
+}
+if ($longitude !== null && ($longitude < -180 || $longitude > 180 || abs($longitude) < 0.0001)) {
+    $longitude = null;
+}
+
 $hashedPassword = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
 
-$stmt = $pdo->prepare("
-    INSERT INTO drivers (full_name, email, password, vehicle_number, phone_number, is_online, created_at, updated_at)
-    VALUES (:full_name, :email, :password, :vehicle_number, :phone_number, 0, NOW(), NOW())
-");
-$stmt->execute([
-    ':full_name' => $fullName,
-    ':email'     => $email,
-    ':password'  => $hashedPassword,
-    ':vehicle_number' => $vehicleNumber,
-    ':phone_number' => $phoneNumber
-]);
+if ($latitude !== null && $longitude !== null) {
+    $stmt = $pdo->prepare("
+        INSERT INTO drivers (full_name, email, password, vehicle_number, phone_number, is_online, latitude, longitude, created_at, updated_at)
+        VALUES (:full_name, :email, :password, :vehicle_number, :phone_number, 0, :latitude, :longitude, NOW(), NOW())
+    ");
+    $stmt->execute([
+        ':full_name'      => $fullName,
+        ':email'          => $email,
+        ':password'       => $hashedPassword,
+        ':vehicle_number' => $vehicleNumber,
+        ':phone_number'   => $phoneNumber,
+        ':latitude'       => $latitude,
+        ':longitude'      => $longitude,
+    ]);
+} else {
+    $stmt = $pdo->prepare("
+        INSERT INTO drivers (full_name, email, password, vehicle_number, phone_number, is_online, created_at, updated_at)
+        VALUES (:full_name, :email, :password, :vehicle_number, :phone_number, 0, NOW(), NOW())
+    ");
+    $stmt->execute([
+        ':full_name' => $fullName,
+        ':email'     => $email,
+        ':password'  => $hashedPassword,
+        ':vehicle_number' => $vehicleNumber,
+        ':phone_number' => $phoneNumber
+    ]);
+}
 $driverId = (int)$pdo->lastInsertId();
 
 $fcmToken = trim($body['fcm_token'] ?? '');

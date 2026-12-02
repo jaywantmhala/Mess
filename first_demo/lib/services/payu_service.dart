@@ -71,7 +71,11 @@ class PayUService {
   static const String payuMerchantKey = razorpayMerchantKey;
 
   /// Step 1: Create Razorpay Order on Backend API (/api/customer/razorpay/create_order)
-  Future<PayUOrderResult> createOrder(int planId, {double? amount}) async {
+  Future<PayUOrderResult> createOrder(
+    int planId, {
+    double? amount,
+    bool isSubscription = false,
+  }) async {
     debugPrint('➡️ [PayUService] Initiating createOrder() for Plan ID: $planId, amount: $amount');
     try {
       final token = await AuthService.instance.getSavedToken();
@@ -84,6 +88,9 @@ class PayUService {
       final payloadMap = <String, dynamic>{'plan_id': planId};
       if (amount != null && amount > 0) {
         payloadMap['amount'] = amount;
+      }
+      if (isSubscription) {
+        payloadMap['is_subscription'] = true;
       }
       final payload = jsonEncode(payloadMap);
 

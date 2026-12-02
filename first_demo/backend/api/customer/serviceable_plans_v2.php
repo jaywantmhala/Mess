@@ -37,29 +37,32 @@ $lng     = isset($body['longitude']) ? (float)$body['longitude'] : 0.0;
 
 $pdo = getDBConnection();
 
-// ── If no coordinates in body, try saved address from JWT ─────────────────────
-if ($lat === 0.0 && $lng === 0.0) {
-    require_once __DIR__ . '/../../helpers/jwt.php';
-    $token = JWT::getBearerToken();
-    if ($token) {
-        $pl = JWT::verify($token);
-        if ($pl && isset($pl['sub'])) {
-            $cid = (int)$pl['sub'];
-            try {
-                $addrStmt = $pdo->prepare(
-                    "SELECT latitude, longitude FROM customer_addresses
-                     WHERE customer_id = :cid AND latitude != 0 AND longitude != 0
-                     ORDER BY is_default DESC, id DESC LIMIT 1"
-                );
-                $addrStmt->execute([':cid' => $cid]);
-                $addrRow = $addrStmt->fetch(PDO::FETCH_ASSOC);
-                if ($addrRow) {
-                    $lat = (float)$addrRow['latitude'];
-                    $lng = (float)$addrRow['longitude'];
-                }
-            } catch (PDOException $ex) {}
-        }
+// Always resolve customerId from JWT if present (for monthly plan limit & optional address fallback)
+$cid = 0;
+require_once __DIR__ . '/../../helpers/jwt.php';
+$token = JWT::getBearerToken();
+if ($token) {
+    $pl = JWT::verify($token);
+    if ($pl && isset($pl['sub'])) {
+        $cid = (int)$pl['sub'];
     }
+}
+
+// ── If no coordinates in body, try saved address from JWT ─────────────────────
+if ($lat === 0.0 && $lng === 0.0 && $cid > 0) {
+    try {
+        $addrStmt = $pdo->prepare(
+            "SELECT latitude, longitude FROM customer_addresses
+             WHERE customer_id = :cid AND latitude != 0 AND longitude != 0
+             ORDER BY is_default DESC, id DESC LIMIT 1"
+        );
+        $addrStmt->execute([':cid' => $cid]);
+        $addrRow = $addrStmt->fetch(PDO::FETCH_ASSOC);
+        if ($addrRow) {
+            $lat = (float)$addrRow['latitude'];
+            $lng = (float)$addrRow['longitude'];
+        }
+    } catch (PDOException $ex) {}
 }
 
 if ($lat === 0.0 && $lng === 0.0) {
@@ -164,7 +167,8 @@ try {
     }
     unset($p);
 
-    $plans = enrichPlansWithComplementaryMetadata($plans);
+    $monthlyStatus = getCustomerMonthlyShortPlanStatus($pdo, $cid);
+    $plans = enrichPlansWithComplementaryMetadata($plans, $monthlyStatus);
 
     $areaTiffin = (!empty($nearestLocation['tiffin_charge']) && (float)$nearestLocation['tiffin_charge'] > 0)
         ? (float)$nearestLocation['tiffin_charge']
@@ -197,9 +201,10 @@ try {
             ? 'Serviceable plans retrieved successfully.'
             : 'Service location found but no active plans available.',
         [
-            'serviceable'      => !empty($plans),
-            'service_location' => $serviceLocation,
-            'plans'            => $plans,
+            'serviceable'              => !empty($plans),
+            'service_location'         => $serviceLocation,
+            'monthly_plan_restriction' => $monthlyStatus,
+            'plans'                    => $plans,
         ]
     );
 

@@ -23,7 +23,8 @@ class WebSocketService {
   final Map<String, StreamSubscription<ably.Message>> _ablySubscriptions = {};
   
   bool _isConnecting = false;
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  AudioPlayer? _audioPlayer;
+  AudioPlayer _getPlayer() => _audioPlayer ??= AudioPlayer();
 
   /// Cached vendor ID — set before connect() is called from HomeShell
   int cachedVendorId = 0;
@@ -39,6 +40,23 @@ class WebSocketService {
 
   /// Order deduplication cache (order_id -> timestamp)
   final Map<int, DateTime> _recentlyProcessedOrders = {};
+  final Map<String, DateTime> _recentlyProcessedOffers = {};
+
+  bool isDispatchOfferProcessed(String offerKey) {
+    if (offerKey.isEmpty) return false;
+    final lastTime = _recentlyProcessedOffers[offerKey];
+    if (lastTime != null && DateTime.now().difference(lastTime) < const Duration(seconds: 40)) {
+      return true;
+    }
+    return false;
+  }
+
+  void markDispatchOfferProcessed(String offerKey) {
+    if (offerKey.isEmpty) return;
+    _recentlyProcessedOffers[offerKey] = DateTime.now();
+    _recentlyProcessedOffers.removeWhere((_, time) =>
+        DateTime.now().difference(time) > const Duration(minutes: 2));
+  }
 
   /// Check if order has been processed recently (prevents duplicate popups)
   bool isOrderAlreadyProcessed(int orderId) {
@@ -279,6 +297,29 @@ class WebSocketService {
                 orders = data['orders'] as List;
               }
 
+              // 1. Check active nearest-driver cascade dispatch offers
+              if (data is Map && data['pending_requests'] is List) {
+                for (final req in (data['pending_requests'] as List)) {
+                  if (req is Map) {
+                    final orderId = int.tryParse((req['order_id'] ?? '').toString()) ?? 0;
+                    final requestId = int.tryParse((req['request_id'] ?? '0').toString()) ?? 0;
+                    final offerKey = '${orderId}_$requestId';
+                    if (orderId > 0 && !isDispatchOfferProcessed(offerKey)) {
+                      debugPrint('🔔 [Poller] Driver cascade request #$orderId (req=$requestId) detected!');
+                      markDispatchOfferProcessed(offerKey);
+                      final payload = Map<String, dynamic>.from(req);
+                      _messageController.add({
+                        'event': 'DRIVER_ORDER_REQUEST',
+                        'type': 'DRIVER_ORDER_REQUEST',
+                        'data': payload,
+                      });
+                      _checkAndPlayDriverAlert(payload);
+                    }
+                  }
+                }
+              }
+
+              // 2. Fallback: legacy directly assigned orders (status == 'assigned')
               for (final o in orders) {
                 if (o is Map) {
                   final status = o['status']?.toString();
@@ -295,6 +336,7 @@ class WebSocketService {
                       'hotel_name': o['hotel_name'] ?? 'Restaurant',
                       'pickup_address': o['hotel_address'] ?? o['pickup_address'] ?? 'Hotel Pickup Location',
                       'drop_address': o['delivery_address'] ?? o['drop_address'] ?? 'Customer Delivery Address',
+                      'grand_total': o['grand_total'] ?? 0.0,
                       'pickup_distance': o['pickup_distance'] ?? 1.85,
                       'drop_distance': o['drop_distance'] ?? 4.25,
                     };
@@ -395,12 +437,22 @@ class WebSocketService {
         eventData = dataPayload.map((e) => e is Map ? _deepConvertMap(e) : e).toList();
       }
 
-      // Deduplicate identical events received within 2 seconds
+      // Deduplicate incoming offer/alert events (never block status/cancel/dispatch updates)
       final orderIdStr = eventData is Map ? (eventData['order_id'] ?? eventData['id'] ?? '') : '';
       final orderId = int.tryParse(orderIdStr.toString()) ?? 0;
-      if (orderId > 0 && isOrderAlreadyProcessed(orderId)) {
-        debugPrint('⛔ [Ably Service] Suppressing duplicate SDK event for order #$orderId');
-        return;
+      if (event == 'DRIVER_ORDER_REQUEST' || event == 'driver_order_request') {
+        final reqId = eventData is Map ? (int.tryParse((eventData['request_id'] ?? '0').toString()) ?? 0) : 0;
+        final offerKey = '${orderId}_$reqId';
+        if (orderId > 0 && isDispatchOfferProcessed(offerKey)) {
+          debugPrint('⛔ [Ably Service] Suppressing duplicate offer event $offerKey');
+          return;
+        }
+        markDispatchOfferProcessed(offerKey);
+      } else if (event == 'new_order' || event == 'NEW_ORDER' || event == 'order_assigned' || event == 'ORDER_ASSIGNED') {
+        if (orderId > 0 && isOrderAlreadyProcessed(orderId)) {
+          debugPrint('⛔ [Ably Service] Suppressing duplicate SDK event for order #$orderId');
+          return;
+        }
       }
 
       debugPrint('ABLY EVENT $event -> ORDER $orderId RECEIVED');
@@ -408,8 +460,10 @@ class WebSocketService {
 
       if (event == 'new_order' || event == 'NEW_ORDER') {
         _checkAndPlayVendorAlert(eventData);
-      } else if (event == 'order_assigned' || event == 'ORDER_ASSIGNED') {
+      } else if (event == 'order_assigned' || event == 'ORDER_ASSIGNED' || event == 'DRIVER_ORDER_REQUEST' || event == 'driver_order_request') {
         _checkAndPlayDriverAlert(eventData);
+      } else if (event == 'DRIVER_REQUEST_CANCELLED') {
+        stopAlertSound();
       } else if (event == 'order_updated' || event == 'ORDER_STATUS_UPDATED') {
         final status = eventData is Map ? eventData['status']?.toString() : null;
         if (status != 'assigned') {
@@ -479,9 +533,10 @@ class WebSocketService {
   /// Play the notification alert sound
   Future<void> playAlertSound() async {
     try {
+      final player = _getPlayer();
       debugPrint('Ably Service: Playing danger alert sound...');
       try {
-        await _audioPlayer.setAudioContext(AudioContext(
+        await player.setAudioContext(AudioContext(
           android: const AudioContextAndroid(
             isSpeakerphoneOn: true,
             stayAwake: true,
@@ -498,14 +553,14 @@ class WebSocketService {
         debugPrint('Ably Service: AudioContext setting info: $e');
       }
 
-      await _audioPlayer.setReleaseMode(ReleaseMode.loop);
-      await _audioPlayer.setVolume(1.0);
-      await _audioPlayer.stop();
+      await player.setReleaseMode(ReleaseMode.loop);
+      await player.setVolume(1.0);
+      await player.stop();
       
       try {
-        await _audioPlayer.play(AssetSource('sound/danger_alert.mp3'));
+        await player.play(AssetSource('sound/danger_alert.mp3'));
       } catch (_) {
-        await _audioPlayer.play(AssetSource('sounds/danger_alert.mp3'));
+        await player.play(AssetSource('sounds/danger_alert.mp3'));
       }
       debugPrint('Ably Service: Played danger_alert.mp3 sound successfully.');
     } catch (e, stack) {
@@ -564,8 +619,10 @@ class WebSocketService {
   /// Stop the notification alert sound
   Future<void> stopAlertSound() async {
     try {
-      await _audioPlayer.setReleaseMode(ReleaseMode.release);
-      await _audioPlayer.stop();
+      final player = _audioPlayer;
+      if (player == null) return;
+      await player.setReleaseMode(ReleaseMode.release);
+      await player.stop();
     } catch (e) {
       debugPrint('Ably Service: Failed to stop alert sound: $e');
     }

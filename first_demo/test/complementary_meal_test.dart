@@ -108,4 +108,81 @@ void main() {
       expect(summary.lockedHotelName, 'Shree Mess');
     });
   });
+
+  group('Monthly 2-day / 7-day short-plan restriction', () {
+    test('identifies 2-day & 7-day plans as short trial plans and >=30 days as monthly+', () {
+      final plan2 = SubscriptionPlan.fromJson({
+        'id': 1,
+        'sub_area_id': 1,
+        'plan_name': '2 Days Starter',
+        'price': 99,
+        'duration': 2,
+        'total_deliveries': 2,
+        'meals_per_day': 1,
+        'meal_type': 'VEG',
+        'delivery_time_slot': 'LUNCH',
+        'discount': 0,
+        'delivery_charge': 0,
+        'is_active': 1,
+        'is_eligible': false,
+        'ineligible_reason': 'Already used 2/7 Days plan this month',
+      });
+
+      final plan7 = SubscriptionPlan.fromJson({
+        'id': 2,
+        'sub_area_id': 1,
+        'plan_name': '7 Days Weekly',
+        'price': 399,
+        'duration': 7,
+        'total_deliveries': 7,
+        'meals_per_day': 1,
+        'meal_type': 'VEG',
+        'delivery_time_slot': 'LUNCH',
+        'discount': 0,
+        'delivery_charge': 0,
+        'is_active': 1,
+        'is_eligible': false,
+      });
+
+      final plan30 = SubscriptionPlan.fromJson({
+        'id': 3,
+        'sub_area_id': 1,
+        'plan_name': '30 Days Monthly Plan',
+        'price': 1499,
+        'duration': 30,
+        'total_deliveries': 30,
+        'meals_per_day': 1,
+        'meal_type': 'VEG',
+        'delivery_time_slot': 'LUNCH',
+        'discount': 0,
+        'delivery_charge': 0,
+        'is_active': 1,
+        'is_eligible': true,
+      });
+
+      expect(plan2.isShortTrialPlan, isTrue);
+      expect(plan2.isEligible, isFalse);
+      expect(plan7.isShortTrialPlan, isTrue);
+      expect(plan7.isEligible, isFalse);
+      expect(plan30.isShortTrialPlan, isFalse);
+      expect(plan30.isEligible, isTrue);
+    });
+
+    test('MonthlyPlanRestriction parses backend calendar-month lock payload', () {
+      final restr = MonthlyPlanRestriction.fromJson({
+        'short_plan_used_this_month': true,
+        'monthly_only_required': true,
+        'used_short_plan_name': '2 Days Starter',
+        'used_short_plan_date': '2026-12-02',
+        'eligible_from_next_month': '2027-01-01',
+        'restriction_message': 'Choose 30 Days plan for this month.',
+      });
+
+      expect(restr.shortPlanUsedThisMonth, isTrue);
+      expect(restr.monthlyOnlyRequired, isTrue);
+      expect(restr.usedShortPlanName, '2 Days Starter');
+      expect(restr.eligibleFromNextMonth, '2027-01-01');
+      expect(restr.restrictionMessage, 'Choose 30 Days plan for this month.');
+    });
+  });
 }

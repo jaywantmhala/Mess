@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../../helpers/jwt.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/fcm.php';
 require_once __DIR__ . '/../../../helpers/ably_helper.php';
+require_once __DIR__ . '/../../../helpers/driver_dispatch_helper.php';
 
 // ── JWT Authentication ────────────────────────────────────────────────────────
 $token   = JWT::getBearerToken();
@@ -47,13 +48,26 @@ if ($orderId <= 0 || empty($status)) {
 }
 
 // Validate status enum
-$validStatuses = ['accepted_by_driver', 'picked_up', 'arrived_at_customer', 'completed'];
+$validStatuses = ['accepted_by_driver', 'rejected_by_driver', 'picked_up', 'arrived_at_customer', 'completed'];
 if (!in_array($status, $validStatuses)) {
     sendError('Invalid order status. Allowed: ' . implode(', ', $validStatuses), 400);
 }
 
 try {
     $pdo = getDBConnection();
+
+    // Delegate cascade offer accept/reject consistently to DriverDispatchHelper
+    if ($status === 'accepted_by_driver' || $status === 'rejected_by_driver') {
+        $action = ($status === 'accepted_by_driver') ? 'accept' : 'reject';
+        $res = DriverDispatchHelper::respondToRequest($pdo, $orderId, $driverId, $action);
+        if (empty($res['ok'])) {
+            sendError($res['message'] ?? 'Unable to update order status.', (int)($res['code'] ?? 400));
+        }
+        sendSuccess($res['message'] ?? 'Order status updated successfully.', $res['data'] ?? [
+            'order_id' => $orderId,
+            'status'   => $status,
+        ]);
+    }
     
     // Check if order exists and belongs to this driver
     $checkStmt = $pdo->prepare("

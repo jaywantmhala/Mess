@@ -5,6 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
 require_once __DIR__ . '/../../../helpers/response.php';
+require_once __DIR__ . '/../../../helpers/driver_dispatch_helper.php';
 
 // ── JWT Authentication ────────────────────────────────────────────────────────
 $token   = JWT::getBearerToken();
@@ -18,6 +19,7 @@ $vendorId = (int)$payload['sub'];
 
 try {
     $pdo = getDBConnection();
+    DriverDispatchHelper::advanceExpiredDispatches($pdo);
     
     $dateParam     = isset($_GET['date']) ? trim($_GET['date']) : '';
     $mealTypeParam = isset($_GET['meal_type']) ? trim($_GET['meal_type']) : '';
@@ -127,6 +129,14 @@ try {
         $order['tax_amount'] = (float)$order['tax_amount'];
         $order['grand_total'] = (float)$order['grand_total'];
         $order['wallet_deducted'] = (float)$order['wallet_deducted'];
+
+        if (($order['status'] ?? '') === 'ready' && empty($order['driver_id'])) {
+            $snap = DriverDispatchHelper::buildSnapshot($pdo, $orderId);
+            $order['dispatch_status'] = $snap['dispatch_status'] ?? 'idle';
+            $order['dispatch_driver_name'] = $snap['driver_name'] ?? null;
+            $order['dispatch_distance_km'] = $snap['distance_km'] ?? null;
+            $order['dispatch_expires_in'] = $snap['expires_in_seconds'] ?? 0;
+        }
         $order['items'] = array_map(function($i) {
             $mList = [];
             if (!empty($i['mandatory_items'])) {

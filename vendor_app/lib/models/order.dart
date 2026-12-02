@@ -33,6 +33,10 @@ class VendorOrder {
   final double? customerLongitude;
   final double? distanceKm;
   final String mealType; // 'Lunch' or 'Dinner'
+  String? dispatchStatus;
+  String? dispatchDriverName;
+  double? dispatchDistanceKm;
+  int dispatchExpiresIn;
   final List<VendorOrderItem> items;
 
   bool get isDriverAssigned => (driverId != null && driverId! > 0) || ['assigned', 'accepted_by_driver', 'picked_up', 'arrived_at_customer', 'completed'].contains(status);
@@ -77,6 +81,10 @@ class VendorOrder {
     required this.customerEmail,
     required this.hotelName,
     this.mealType = 'Lunch',
+    this.dispatchStatus,
+    this.dispatchDriverName,
+    this.dispatchDistanceKm,
+    this.dispatchExpiresIn = 0,
     required this.items,
   });
 
@@ -114,6 +122,12 @@ class VendorOrder {
       customerEmail: json['customer_email']?.toString() ?? '',
       hotelName: json['hotel_name']?.toString() ?? 'Hotel',
       mealType: (json['meal_type'] ?? 'Lunch').toString(),
+      dispatchStatus: json['dispatch_status']?.toString(),
+      dispatchDriverName: json['dispatch_driver_name']?.toString(),
+      dispatchDistanceKm: json['dispatch_distance_km'] != null
+          ? double.tryParse(json['dispatch_distance_km'].toString())
+          : null,
+      dispatchExpiresIn: int.tryParse((json['dispatch_expires_in'] ?? 0).toString()) ?? 0,
       items: (json['items'] as List? ?? [])
           .map((i) => VendorOrderItem.fromJson(Map<String, dynamic>.from(i is Map ? i : {})))
           .toList(),

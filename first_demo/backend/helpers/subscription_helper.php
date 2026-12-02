@@ -75,23 +75,142 @@ if (!function_exists('getEffectivePlanTotalDeliveries')) {
     }
 }
 
+if (!function_exists('isShortTrialPlan')) {
+    /**
+     * Returns true if a plan is a short-term plan (< 30 days, e.g. 2 Days or 7 Days).
+     */
+    function isShortTrialPlan(array $plan): bool
+    {
+        $duration = (int)($plan['duration'] ?? 0);
+        if ($duration > 0) {
+            return $duration < 30;
+        }
+        $name = (string)($plan['plan_name'] ?? '');
+        return preg_match('/\b(2|7|15)\s*-?\s*day/i', $name) === 1;
+    }
+}
+
+if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
+    /**
+     * Checks whether the customer has already purchased a 2-day or 7-day (< 30 days)
+     * plan in the current calendar month. Only 1 short plan is allowed per month;
+     * subsequent plans in the same month must be >= 30 days.
+     */
+    function getCustomerMonthlyShortPlanStatus(PDO $pdo, int $customerId): array
+    {
+        $nextMonthStart = date('Y-m-01', strtotime('first day of next month'));
+        $nextMonthLabel = date('d M Y', strtotime('first day of next month'));
+
+        $default = [
+            'short_plan_used_this_month' => false,
+            'monthly_only_required'      => false,
+            'used_short_plan_name'       => null,
+            'used_short_plan_duration'   => null,
+            'used_short_plan_date'       => null,
+            'eligible_from_next_month'   => $nextMonthStart,
+            'restriction_message'        => null,
+        ];
+
+        if ($customerId <= 0) {
+            return $default;
+        }
+
+        try {
+            $stmt = $pdo->prepare("
+                SELECT cs.id, cs.plan_id, cs.start_date, cs.end_date, cs.created_at,
+                       COALESCE(p.plan_name, sp.plan_name, '') AS plan_name,
+                       COALESCE(NULLIF(p.duration, 0), NULLIF(sp.duration, 0), DATEDIFF(cs.end_date, cs.start_date)) AS resolved_duration
+                FROM customer_subscriptions cs
+                LEFT JOIN plans p ON cs.plan_id = p.id
+                LEFT JOIN subscription_plans sp ON cs.plan_id = sp.id
+                WHERE cs.customer_id = ?
+                  AND COALESCE(cs.created_at, CONCAT(cs.start_date, ' 00:00:00')) >= DATE_FORMAT(CURDATE(), '%Y-%m-01 00:00:00')
+                  AND COALESCE(cs.created_at, CONCAT(cs.start_date, ' 00:00:00')) < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01 00:00:00'), INTERVAL 1 MONTH)
+                ORDER BY cs.id DESC
+            ");
+            $stmt->execute([$customerId]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($rows as $row) {
+                $dur = (int)($row['resolved_duration'] ?? 0);
+                $name = trim((string)($row['plan_name'] ?? ''));
+                $isShort = ($dur > 0 && $dur < 30)
+                    || ($dur <= 0 && preg_match('/\b(2|7|15)\s*-?\s*day/i', $name) === 1);
+
+                if ($isShort) {
+                    $label = $name !== '' ? $name : ($dur > 0 ? "{$dur} Days Plan" : '2/7 Days Plan');
+                    $usedDate = !empty($row['start_date'])
+                        ? (string)$row['start_date']
+                        : substr((string)($row['created_at'] ?? ''), 0, 10);
+
+                    return [
+                        'short_plan_used_this_month' => true,
+                        'monthly_only_required'      => true,
+                        'used_short_plan_name'       => $label,
+                        'used_short_plan_duration'   => $dur > 0 ? $dur : null,
+                        'used_short_plan_date'       => $usedDate,
+                        'eligible_from_next_month'   => $nextMonthStart,
+                        'restriction_message'        => "You have already taken a short-term plan ({$label}) this month. You can only take one 2 Days / 7 Days plan per calendar month — please choose a 30 Days (1 Month) plan to continue this month (short plans unlock again on {$nextMonthLabel}).",
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log("getCustomerMonthlyShortPlanStatus error: " . $e->getMessage());
+        }
+
+        return $default;
+    }
+}
+
+if (!function_exists('assertPlanPurchaseEligible')) {
+    /**
+     * Throws 422 Exception if plan is discontinued or blocked by the monthly
+     * 2-day / 7-day plan limit.
+     */
+    function assertPlanPurchaseEligible(PDO $pdo, int $customerId, array $plan): void
+    {
+        if (isExcludedSubscriptionPlan($plan)) {
+            throw new Exception("The 15 Days plan is no longer available. Please choose another plan.", 422);
+        }
+
+        if (isShortTrialPlan($plan)) {
+            $status = getCustomerMonthlyShortPlanStatus($pdo, $customerId);
+            if (!empty($status['monthly_only_required'])) {
+                throw new Exception(
+                    $status['restriction_message']
+                        ?: "You can only take one 2 Days / 7 Days plan per month. Please choose a 30 Days (1 Month) plan.",
+                    422
+                );
+            }
+        }
+    }
+}
+
 if (!function_exists('enrichPlansWithComplementaryMetadata')) {
     /**
      * Filters out discontinued 15-day plans and annotates remaining plans with
-     * complementary meal metadata.
+     * complementary meal metadata and monthly short-plan eligibility.
      */
-    function enrichPlansWithComplementaryMetadata(array $plans): array
+    function enrichPlansWithComplementaryMetadata(array $plans, ?array $monthlyStatus = null): array
     {
+        $monthlyOnlyRequired = !empty($monthlyStatus['monthly_only_required']);
         $filtered = [];
         foreach ($plans as $plan) {
             if (isExcludedSubscriptionPlan($plan)) {
                 continue;
             }
             $baseDeliveries = (int)($plan['total_deliveries'] ?? 0);
+            $isShort = isShortTrialPlan($plan);
+            $isEligible = !($monthlyOnlyRequired && $isShort);
+
             $plan['complementary_meals'] = 1;
             $plan['base_total_deliveries'] = $baseDeliveries;
             $plan['effective_total_deliveries'] = getEffectivePlanTotalDeliveries($baseDeliveries);
             $plan['complementary_meal_note'] = '1 Meal Complementary (served FREE as your last meal from your previous order\'s vendor)';
+            $plan['is_eligible'] = $isEligible;
+            $plan['ineligible_reason'] = $isEligible
+                ? null
+                : 'Already used 2/7 Days plan this month — 30 Days plan required.';
             $filtered[] = $plan;
         }
         return $filtered;

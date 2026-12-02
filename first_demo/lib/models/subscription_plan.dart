@@ -17,6 +17,8 @@ class SubscriptionPlan {
   final double discountPercentage;
   final bool isActive;
   final int complementaryMeals;
+  final bool isEligible;
+  final String? ineligibleReason;
   /// Distance in km from the customer's address to this plan's sub-area.
   /// Null means distance is unknown (e.g. fallback plans with no GPS data).
   final double? distanceKm;
@@ -25,6 +27,9 @@ class SubscriptionPlan {
   bool get isFifteenDayPlan =>
       duration == 15 ||
       RegExp(r'\b15\s*-?\s*day', caseSensitive: false).hasMatch(planName);
+  bool get isShortTrialPlan => duration > 0
+      ? duration < 30
+      : RegExp(r'\b(2|7|15)\s*-?\s*day', caseSensitive: false).hasMatch(planName);
 
   const SubscriptionPlan({
     required this.id,
@@ -44,6 +49,8 @@ class SubscriptionPlan {
     this.discountPercentage = 0.0,
     required this.isActive,
     this.complementaryMeals = 1,
+    this.isEligible = true,
+    this.ineligibleReason,
     this.distanceKm,
   });
 
@@ -66,7 +73,45 @@ class SubscriptionPlan {
       discountPercentage: double.tryParse((json['discount_percentage'] ?? 0.0).toString()) ?? 0.0,
       isActive: int.tryParse(json['is_active'].toString()) == 1 || json['is_active'] == true,
       complementaryMeals: int.tryParse((json['complementary_meals'] ?? 1).toString()) ?? 1,
+      isEligible: json['is_eligible'] == null
+          ? true
+          : (json['is_eligible'] == true || json['is_eligible'] == 1 || json['is_eligible'] == '1'),
+      ineligibleReason: json['ineligible_reason'] as String?,
       distanceKm: json['distance_km'] != null ? double.tryParse(json['distance_km'].toString()) : null,
+    );
+  }
+}
+
+class MonthlyPlanRestriction {
+  final bool shortPlanUsedThisMonth;
+  final bool monthlyOnlyRequired;
+  final String? usedShortPlanName;
+  final String? usedShortPlanDate;
+  final String? eligibleFromNextMonth;
+  final String? restrictionMessage;
+
+  const MonthlyPlanRestriction({
+    this.shortPlanUsedThisMonth = false,
+    this.monthlyOnlyRequired = false,
+    this.usedShortPlanName,
+    this.usedShortPlanDate,
+    this.eligibleFromNextMonth,
+    this.restrictionMessage,
+  });
+
+  factory MonthlyPlanRestriction.fromJson(Map<String, dynamic> json) {
+    final used = json['short_plan_used_this_month'] == true ||
+        json['short_plan_used_this_month'] == 1;
+    final reqMonthly = json['monthly_only_required'] == true ||
+        json['monthly_only_required'] == 1 ||
+        used;
+    return MonthlyPlanRestriction(
+      shortPlanUsedThisMonth: used,
+      monthlyOnlyRequired: reqMonthly,
+      usedShortPlanName: json['used_short_plan_name'] as String?,
+      usedShortPlanDate: json['used_short_plan_date'] as String?,
+      eligibleFromNextMonth: json['eligible_from_next_month'] as String?,
+      restrictionMessage: json['restriction_message'] as String?,
     );
   }
 }

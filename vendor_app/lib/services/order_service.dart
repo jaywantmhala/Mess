@@ -200,6 +200,77 @@ class OrderService {
     }
   }
 
+  /// Start or restart nearest-driver cascade dispatch for an order
+  Future<DriverDispatchSnapshot?> dispatchNearestDriver(
+    int orderId, {
+    bool forceRestart = false,
+  }) async {
+    try {
+      final token = await AuthService.instance.getSavedToken();
+      if (token == null) return null;
+
+      final response = await http
+          .post(
+            Uri.parse('$kBaseUrl/orders/dispatch'),
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'order_id': orderId,
+              'force_restart': forceRestart,
+            }),
+          )
+          .timeout(_timeout);
+
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['success'] == true && body['data'] is Map) {
+        return DriverDispatchSnapshot.fromJson(
+          Map<String, dynamic>.from(body['data'] as Map),
+        );
+      }
+      return DriverDispatchSnapshot(
+        orderId: orderId,
+        dispatchStatus: 'error',
+        errorMessage: body['message']?.toString() ?? 'Dispatch failed.',
+      );
+    } catch (e) {
+      return DriverDispatchSnapshot(
+        orderId: orderId,
+        dispatchStatus: 'error',
+        errorMessage: 'Error starting dispatch: $e',
+      );
+    }
+  }
+
+  /// Fetch current nearest-driver dispatch state (triggers lazy escalation on expired requests)
+  Future<DriverDispatchSnapshot?> getDispatchStatus(int orderId) async {
+    try {
+      final token = await AuthService.instance.getSavedToken();
+      if (token == null) return null;
+
+      final response = await http
+          .get(
+            Uri.parse('$kBaseUrl/orders/dispatch-status?order_id=$orderId'),
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(_timeout);
+
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['success'] == true && body['data'] is Map) {
+        return DriverDispatchSnapshot.fromJson(
+          Map<String, dynamic>.from(body['data'] as Map),
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Add a new driver associated with this vendor
   /// Dispatches onboarding credentials (with original unencrypted password)
   /// directly via Click2Api WhatsApp API on backend.
@@ -364,6 +435,8 @@ class DriverOnline {
   final String phoneNumber;
   final int activeOrderCount;
   final int maxCapacity;
+  final bool isOnline;
+  final double? distanceKm;
 
   DriverOnline({
     required this.id,
@@ -372,6 +445,8 @@ class DriverOnline {
     required this.phoneNumber,
     required this.activeOrderCount,
     required this.maxCapacity,
+    this.isOnline = true,
+    this.distanceKm,
   });
 
   factory DriverOnline.fromJson(Map<String, dynamic> json) {
@@ -382,6 +457,60 @@ class DriverOnline {
       phoneNumber: json['phone_number'] as String? ?? '',
       activeOrderCount: int.tryParse(json['active_order_count'].toString()) ?? 0,
       maxCapacity: int.tryParse(json['max_capacity'].toString()) ?? 3,
+      isOnline: json['is_online'] == true || json['is_online'] == 1 || json['is_online'] == '1',
+      distanceKm: json['distance_km'] != null ? double.tryParse(json['distance_km'].toString()) : null,
+    );
+  }
+}
+
+class DriverDispatchSnapshot {
+  final int orderId;
+  final String orderStatus;
+  final String dispatchStatus; // pending, accepted, exhausted, idle, error
+  final int? driverId;
+  final String? driverName;
+  final String? driverPhone;
+  final String? vehicleNumber;
+  final double distanceKm;
+  final int expiresInSeconds;
+  final int attemptNumber;
+  final int totalCandidates;
+  final int rejectedCount;
+  final int expiredCount;
+  final String? errorMessage;
+
+  DriverDispatchSnapshot({
+    required this.orderId,
+    this.orderStatus = 'ready',
+    required this.dispatchStatus,
+    this.driverId,
+    this.driverName,
+    this.driverPhone,
+    this.vehicleNumber,
+    this.distanceKm = 0.0,
+    this.expiresInSeconds = 0,
+    this.attemptNumber = 0,
+    this.totalCandidates = 0,
+    this.rejectedCount = 0,
+    this.expiredCount = 0,
+    this.errorMessage,
+  });
+
+  factory DriverDispatchSnapshot.fromJson(Map<String, dynamic> json) {
+    return DriverDispatchSnapshot(
+      orderId: int.tryParse((json['order_id'] ?? 0).toString()) ?? 0,
+      orderStatus: json['order_status']?.toString() ?? 'ready',
+      dispatchStatus: json['dispatch_status']?.toString() ?? 'idle',
+      driverId: json['driver_id'] != null ? int.tryParse(json['driver_id'].toString()) : null,
+      driverName: json['driver_name']?.toString(),
+      driverPhone: json['driver_phone']?.toString(),
+      vehicleNumber: json['vehicle_number']?.toString(),
+      distanceKm: double.tryParse((json['distance_km'] ?? 0).toString()) ?? 0.0,
+      expiresInSeconds: int.tryParse((json['expires_in_seconds'] ?? 0).toString()) ?? 0,
+      attemptNumber: int.tryParse((json['attempt_number'] ?? 0).toString()) ?? 0,
+      totalCandidates: int.tryParse((json['total_candidates'] ?? 0).toString()) ?? 0,
+      rejectedCount: int.tryParse((json['rejected_count'] ?? 0).toString()) ?? 0,
+      expiredCount: int.tryParse((json['expired_count'] ?? 0).toString()) ?? 0,
     );
   }
 }

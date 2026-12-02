@@ -64,10 +64,12 @@ class ServiceablePlansResult {
   final bool serviceable;
   final List<SubscriptionPlan> plans;
   final ServiceLocation? serviceLocation;
+  final MonthlyPlanRestriction? monthlyRestriction;
   ServiceablePlansResult({
     required this.serviceable,
     required this.plans,
     this.serviceLocation,
+    this.monthlyRestriction,
   });
 }
 
@@ -174,8 +176,10 @@ class HotelService {
         final isServiceable  = data['serviceable'] == true;
         final list           = (data['plans'] ?? []) as List? ?? [];
         final slData         = data['service_location'] as Map<String, dynamic>?;
+        final restrData      = data['monthly_plan_restriction'] as Map<String, dynamic>?;
 
         final serviceLocation = slData != null ? ServiceLocation.fromJson(slData) : null;
+        final monthlyRestriction = restrData != null ? MonthlyPlanRestriction.fromJson(restrData) : null;
         debugPrint('📍 [ServiceablePlans v2] serviceable=$isServiceable, plans=${list.length}, location=${serviceLocation?.locationName}');
 
         final plans = list
@@ -186,6 +190,7 @@ class HotelService {
           serviceable: isServiceable && plans.isNotEmpty,
           plans: plans,
           serviceLocation: serviceLocation,
+          monthlyRestriction: monthlyRestriction,
         );
       }
 

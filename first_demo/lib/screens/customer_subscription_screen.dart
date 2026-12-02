@@ -44,7 +44,17 @@ static const Color _activeBg     = Color(0xFFFFF7ED);
 
 static const Color _popularTag   = Color(0xFFFFF0E6);
 
+static const double _paymentGatewayCharge = 2.32;
 
+
+
+double _totalPayableForPlan(SubscriptionPlan plan) {
+  return double.parse((plan.price + _paymentGatewayCharge).toStringAsFixed(2));
+}
+
+String _formatPlanPrice(double amount) {
+  return amount % 1 == 0 ? amount.toStringAsFixed(0) : amount.toStringAsFixed(2);
+}
 
 List<SubscriptionPlan> _plans = [];
 
@@ -1019,8 +1029,13 @@ await _processPaymentForPlan(selectedPlan.id);
     setState(() => _isSubmitting = true);
 
     try {
+      final double totalPayable = _totalPayableForPlan(targetPlan);
+
       // Step 1: Create PayU Payment Order on Backend (Live API)
-      final orderResult = await PayUService.instance.createOrder(targetPlan.id);
+      final orderResult = await PayUService.instance.createOrder(
+        targetPlan.id,
+        amount: totalPayable,
+      );
 
       if (!orderResult.success || orderResult.orderId == null) {
         if (!mounted) return;
@@ -1040,7 +1055,7 @@ await _processPaymentForPlan(selectedPlan.id);
       final options = PayUService.instance.buildCheckoutOptions(
         orderId: orderResult.orderId!,
         keyId: orderResult.keyId ?? PayUService.payuMerchantKey,
-        amountPaise: orderResult.amountPaise ?? (targetPlan.price * 100).toInt(),
+        amountPaise: orderResult.amountPaise ?? (totalPayable * 100).round(),
         planName: targetPlan.planName,
         customerName: orderResult.customerName,
         customerEmail: orderResult.customerEmail,
@@ -1152,9 +1167,9 @@ final mq = MediaQuery.of(context);
 
 final isWide = mq.size.width > 600;
 
-final selectedPlan = _plans.isNotEmpty && _selectedIndex < _plans.length
+final selectedPlan = _plans.isNotEmpty
 
-? _plans[_selectedIndex]
+? _plans[_selectedIndex.clamp(0, _plans.length - 1)]
 
 : null;
 
@@ -1386,15 +1401,191 @@ _buildTrustBadge(Icons.local_offer_outlined, 'Best Price'),
 
 ),
 
-const SizedBox(height: 14),
+if (selectedPlan != null) ...[
+
+const SizedBox(height: 12),
+
+Container(
+
+padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+
+decoration: BoxDecoration(
+
+color: const Color(0xFFFFF7ED),
+
+borderRadius: BorderRadius.circular(12),
+
+border: Border.all(color: const Color(0xFFFED7AA)),
+
+),
+
+child: Column(
+
+mainAxisSize: MainAxisSize.min,
+
+children: [
+
+Row(
+
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+children: [
+
+Expanded(
+
+child: Text(
+
+'${selectedPlan.planName} Price',
+
+style: const TextStyle(
+
+fontSize: 12,
+
+color: _greySub,
+
+fontWeight: FontWeight.w600,
+
+),
+
+overflow: TextOverflow.ellipsis,
+
+),
+
+),
+
+const SizedBox(width: 8),
+
+Text(
+
+'₹${selectedPlan.price.toStringAsFixed(2)}',
+
+style: const TextStyle(
+
+fontSize: 12.5,
+
+color: _ink,
+
+fontWeight: FontWeight.w700,
+
+),
+
+),
+
+],
+
+),
+
+const SizedBox(height: 4),
+
+Row(
+
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+children: [
+
+const Text(
+
+'Payment Gateway Charges',
+
+style: TextStyle(
+
+fontSize: 12,
+
+color: _greySub,
+
+fontWeight: FontWeight.w600,
+
+),
+
+),
+
+Text(
+
+'₹${_paymentGatewayCharge.toStringAsFixed(2)}',
+
+style: const TextStyle(
+
+fontSize: 12.5,
+
+color: _ink,
+
+fontWeight: FontWeight.w700,
+
+),
+
+),
+
+],
+
+),
+
+const Padding(
+
+padding: EdgeInsets.symmetric(vertical: 6),
+
+child: Divider(height: 1, thickness: 1, color: Color(0xFFFED7AA)),
+
+),
+
+Row(
+
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+children: [
+
+const Text(
+
+'Total Payable',
+
+style: TextStyle(
+
+fontSize: 13,
+
+color: _ink,
+
+fontWeight: FontWeight.w800,
+
+),
+
+),
+
+Text(
+
+'₹${_totalPayableForPlan(selectedPlan).toStringAsFixed(2)}',
+
+style: const TextStyle(
+
+fontSize: 14.5,
+
+color: _brandOrange,
+
+fontWeight: FontWeight.w900,
+
+),
+
+),
+
+],
+
+),
+
+],
+
+),
+
+),
+
+],
+
+const SizedBox(height: 12),
 
 
 
-// Main CTA Orange Button: Continue to Pay ₹199 >
+// Main CTA Orange Button: Continue to Pay ₹201.32 >
 
 GestureDetector(
 
-onTap: _isSubmitting ? null : _processPayment,
+onTap: (_isSubmitting || selectedPlan == null) ? null : _processPayment,
 
 child: Container(
 
@@ -1466,7 +1657,11 @@ const SizedBox(width: 8),
 
 Text(
 
-selectedPlan != null ? '₹${selectedPlan.price.toStringAsFixed(0)}' : '₹199',
+selectedPlan != null
+
+    ? '₹${_totalPayableForPlan(selectedPlan).toStringAsFixed(2)}'
+
+    : '₹${(199.0 + _paymentGatewayCharge).toStringAsFixed(2)}',
 
 style: const TextStyle(
 
@@ -1517,6 +1712,8 @@ const Icon(Icons.chevron_right_rounded, color: _white, size: 20),
 // ── Helper: Single Subscription Option Card ────────────────────────────────
 
 Widget _buildPlanCard(SubscriptionPlan plan, bool isSelected, int index) {
+
+final double totalPayable = _totalPayableForPlan(plan);
 
 return GestureDetector(
 
@@ -1680,7 +1877,7 @@ children: [
 
 Text(
 
-'₹${plan.price.toStringAsFixed(0)}',
+'₹${_formatPlanPrice(plan.price)}',
 
 style: const TextStyle(
 
@@ -1785,6 +1982,86 @@ fontWeight: FontWeight.w500,
 ],
 
 ),
+
+),
+
+),
+
+const SizedBox(height: 6),
+
+Container(
+
+padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+
+decoration: BoxDecoration(
+
+color: isSelected
+
+    ? Colors.white.withValues(alpha: 0.85)
+
+    : const Color(0xFFF8FAFC),
+
+borderRadius: BorderRadius.circular(10),
+
+border: Border.all(
+
+color: isSelected
+
+    ? const Color(0xFFFED7AA)
+
+    : const Color(0xFFE2E8F0),
+
+),
+
+),
+
+child: Row(
+
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+children: [
+
+Expanded(
+
+child: Text(
+
+'Plan ₹${_formatPlanPrice(plan.price)} + ₹${_paymentGatewayCharge.toStringAsFixed(2)} Gateway Fee',
+
+style: const TextStyle(
+
+fontSize: 11.5,
+
+color: _greySub,
+
+fontWeight: FontWeight.w600,
+
+),
+
+overflow: TextOverflow.ellipsis,
+
+),
+
+),
+
+const SizedBox(width: 8),
+
+Text(
+
+'Total ₹${totalPayable.toStringAsFixed(2)}',
+
+style: const TextStyle(
+
+fontSize: 12.5,
+
+color: _ink,
+
+fontWeight: FontWeight.w900,
+
+),
+
+),
+
+],
 
 ),
 

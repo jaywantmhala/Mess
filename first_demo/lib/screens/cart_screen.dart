@@ -26,8 +26,6 @@ class _CartScreenState extends State<CartScreen> {
   bool _isLoading = true;
   final Set<int> _updatingItems = {};
 
-  static const double _walletGatewayCharge = 2.32;
-
   double _walletBalance = 0.0;
   bool? _hasActiveSubscription;
   bool _isPlacingOrder = false;
@@ -37,9 +35,6 @@ class _CartScreenState extends State<CartScreen> {
   double get _effectiveTiffinCharge =>
       _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
 
-  double get _paymentGatewayCharge =>
-      _selectedPaymentMethod == 'WALLET' ? _walletGatewayCharge : 0.0;
-
   double get _baseBill => _cart.grandTotal > 0
       ? _cart.grandTotal
       : (_cart.subtotal +
@@ -47,7 +42,7 @@ class _CartScreenState extends State<CartScreen> {
             _cart.deliveryFee +
             _cart.taxAmount);
 
-  double get _payableAmount => _baseBill + _paymentGatewayCharge;
+  double get _payableAmount => _baseBill;
 
   @override
   void initState() {
@@ -1298,17 +1293,7 @@ class _CartScreenState extends State<CartScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Row 5: Payment Gateway Charges (Wallet only)
-          if (_paymentGatewayCharge > 0) ...[
-            _buildBillRow(
-              'Payment Gateway Charges',
-              '₹${_paymentGatewayCharge.toStringAsFixed(2)}',
-              isBold: false,
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          // Row 6: Total Bill
+          // Row 5: Total Bill
           _buildBillRow(
             'Total Bill',
             '₹${payableAmount.toStringAsFixed(2)}',

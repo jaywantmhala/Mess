@@ -18,14 +18,28 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Normalize FTP Server Host
+        id: ftp_host
+        env:
+          RAW_SERVER: ${{ secrets.HOSTINGER_FTP_SERVER }}
+        run: |
+          CLEAN_HOST=$(printf '%s' "$RAW_SERVER" | tr -d '[:space:]' | sed -E 's#^ftps?://##I; s#^sftp://##I; s#/.*$##; s#:[0-9]+$##')
+          if [ -z "$CLEAN_HOST" ]; then
+            echo "::error::HOSTINGER_FTP_SERVER secret is empty."
+            exit 1
+          fi
+          echo "::add-mask::$CLEAN_HOST"
+          echo "host=$CLEAN_HOST" >> "$GITHUB_OUTPUT"
+
       - name: Upload Backend Files via FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          server: ${{ secrets.HOSTINGER_FTP_SERVER }}
+          server: ${{ steps.ftp_host.outputs.host }}
           username: ${{ secrets.HOSTINGER_FTP_USERNAME }}
           password: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
           protocol: ftps
           security: loose
+          timeout: 180000
           local-dir: ./first_demo/backend/
           server-dir: ${{ vars.HOSTINGER_FTP_DIR || './' }}
           dangerous-clean-slate: false

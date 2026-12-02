@@ -223,6 +223,15 @@ class OrderService {
           )
           .timeout(_timeout);
 
+      if (response.statusCode == 404) {
+        return DriverDispatchSnapshot(
+          orderId: orderId,
+          dispatchStatus: 'error',
+          errorMessage:
+              'Auto-dispatch API is not uploaded on the live server yet. Choose an online driver below to assign manually.',
+        );
+      }
+
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (body['success'] == true && body['data'] is Map) {
         return DriverDispatchSnapshot.fromJson(

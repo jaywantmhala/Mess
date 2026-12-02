@@ -99,14 +99,15 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
     setState(() {
       _snapshot = snap;
       _countdown = snap.expiresInSeconds;
-      if (snap.dispatchStatus == 'exhausted') {
+      if (snap.dispatchStatus == 'exhausted' || snap.dispatchStatus == 'error') {
         _showManualList = true;
       }
     });
     if (snap.dispatchStatus == 'accepted' && prevStatus != 'accepted') {
       widget.onAssigned();
     }
-    if (snap.dispatchStatus == 'exhausted' && _manualDrivers.isEmpty) {
+    if ((snap.dispatchStatus == 'exhausted' || snap.dispatchStatus == 'error') &&
+        _manualDrivers.isEmpty) {
       _loadManualDrivers();
     }
   }

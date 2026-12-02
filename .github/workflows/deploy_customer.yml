@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'first_demo/**'
+      - '!first_demo/backend/**'
       - '.github/workflows/deploy_customer.yml'
   workflow_dispatch:
     inputs:

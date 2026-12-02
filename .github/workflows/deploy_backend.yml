@@ -1,0 +1,50 @@
+name: Deploy PHP Backend to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'first_demo/backend/**'
+      - '.github/workflows/deploy_backend.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy-backend:
+    name: Sync Backend PHP to Hostinger
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Upload Backend Files via FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.HOSTINGER_FTP_SERVER }}
+          username: ${{ secrets.HOSTINGER_FTP_USERNAME }}
+          password: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          local-dir: ./first_demo/backend/
+          server-dir: ${{ vars.HOSTINGER_FTP_DIR || './' }}
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            uploads/**
+            logs/**
+            scratch/**
+            config/db_initialized.flag
+            config/fcm_token_cache.json
+            website/assets/*.mp4
+
+      - name: Verify Live Backend Route
+        run: |
+          sleep 3
+          resp=$(curl -s -X POST https://hungrilyfoods.com/api/vendor/orders/dispatch)
+          echo "Live dispatch route check: $resp"
+          if echo "$resp" | grep -q "Route not found"; then
+            echo "::error::Route not found on live server. Check if your FTP account directory is parent of public_html — if so, add GitHub Repository Variable HOSTINGER_FTP_DIR=public_html/"
+            exit 1
+          fi

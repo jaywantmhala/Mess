@@ -11,6 +11,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -80,6 +81,7 @@ try {
     try {
         $pdo->exec("ALTER TABLE `customer_subscriptions` DROP FOREIGN KEY `fk_cust_sub_plan`");
     } catch (PDOException $ex) {}
+    ensureComplementaryMealSchema($pdo);
 
     $pdo->beginTransaction();
 
@@ -121,13 +123,14 @@ try {
     $cancelOld = $pdo->prepare("UPDATE customer_subscriptions SET status = 'EXPIRED' WHERE customer_id = ? AND status = 'ACTIVE'");
     $cancelOld->execute([$customerId]);
 
-    // Activate new customer subscription
+    // Activate new customer subscription (+1 complementary meal included)
+    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries);
 
     $insSub = $pdo->prepare("
-        INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, start_date, end_date)
-        VALUES (?, ?, 'ACTIVE', ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
+        INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, complementary_meals_remaining, start_date, end_date)
+        VALUES (?, ?, 'ACTIVE', ?, ?, 1, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
     ");
-    $insSub->execute([$customerId, $planId, $totalDeliveries, $duration]);
+    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $duration]);
     $subscriptionId = (int)$pdo->lastInsertId();
 
     // Get wallet_id for transaction logging & balance update

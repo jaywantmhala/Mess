@@ -37,12 +37,14 @@ class CartItem {
 
 class CartHotel {
   final int id;
+  final int? vendorId;
   final String name;
 
-  const CartHotel({required this.id, required this.name});
+  const CartHotel({required this.id, this.vendorId, required this.name});
 
   factory CartHotel.fromJson(Map<String, dynamic> json) => CartHotel(
         id: int.parse(json['id'].toString()),
+        vendorId: json['vendor_id'] != null ? int.tryParse(json['vendor_id'].toString()) : null,
         name: json['name'] as String? ?? 'Hotel',
       );
 }
@@ -52,6 +54,7 @@ class CartSummary {
   final CartHotel? hotel;
   final int totalQuantity;
   final double subtotal;
+  final double originalSubtotal;
   final double deliveryFee;
   final double taxAmount;
   final double grandTotal;
@@ -59,6 +62,11 @@ class CartSummary {
   final double originalTiffinCharge;
   final double discountPercentage;
   final String? areaName;
+  final bool isComplementaryMeal;
+  final bool complementaryVendorMismatch;
+  final int? lockedVendorId;
+  final int? lockedHotelId;
+  final String? lockedHotelName;
 
   bool get hasDiscount => originalTiffinCharge > tiffinCharge && originalTiffinCharge > 0;
 
@@ -67,6 +75,7 @@ class CartSummary {
     this.hotel,
     required this.totalQuantity,
     required this.subtotal,
+    this.originalSubtotal = 0.0,
     required this.deliveryFee,
     required this.taxAmount,
     required this.grandTotal,
@@ -74,6 +83,11 @@ class CartSummary {
     this.originalTiffinCharge = 0.0,
     this.discountPercentage = 0.0,
     this.areaName,
+    this.isComplementaryMeal = false,
+    this.complementaryVendorMismatch = false,
+    this.lockedVendorId,
+    this.lockedHotelId,
+    this.lockedHotelName,
   });
 
   bool get isEmpty => items.isEmpty;
@@ -82,13 +96,15 @@ class CartSummary {
     final itemsList = (json['items'] as List? ?? [])
         .map((i) => CartItem.fromJson(i as Map<String, dynamic>))
         .toList();
-    final tiffinVal = (double.tryParse((json['tiffin_charge'] ?? 50.0).toString()) ?? 0.0) > 0
-        ? (double.tryParse((json['tiffin_charge'] ?? 50.0).toString()) ?? 50.0)
-        : 50.0;
+    final isComp = json['is_complementary_meal'] == true;
+    final parsedTiffin = double.tryParse((json['tiffin_charge'] ?? (isComp ? 0.0 : 50.0)).toString()) ?? 0.0;
+    final tiffinVal = isComp ? 0.0 : (parsedTiffin > 0 ? parsedTiffin : 50.0);
     final origVal = double.tryParse((json['original_tiffin_charge'] ?? 0.0).toString()) ?? 0.0;
     final discPct = (origVal > tiffinVal && origVal > 0)
         ? (double.tryParse((json['discount_percentage'] ?? 0.0).toString()) ?? (((origVal - tiffinVal) / origVal) * 100))
         : 0.0;
+    final parsedSubtotal = double.tryParse((json['subtotal'] ?? 0).toString()) ?? 0.0;
+    final parsedOrigSubtotal = double.tryParse((json['original_subtotal'] ?? parsedSubtotal).toString()) ?? parsedSubtotal;
 
     return CartSummary(
       items: itemsList,
@@ -96,7 +112,8 @@ class CartSummary {
           ? CartHotel.fromJson(json['hotel'] as Map<String, dynamic>)
           : null,
       totalQuantity: int.parse((json['total_quantity'] ?? 0).toString()),
-      subtotal: double.parse((json['subtotal'] ?? 0).toString()),
+      subtotal: parsedSubtotal,
+      originalSubtotal: parsedOrigSubtotal,
       deliveryFee: double.parse((json['delivery_fee'] ?? 0).toString()),
       taxAmount: double.parse((json['tax_amount'] ?? 0).toString()),
       grandTotal: double.parse((json['grand_total'] ?? 0).toString()),
@@ -104,6 +121,11 @@ class CartSummary {
       originalTiffinCharge: origVal,
       discountPercentage: discPct,
       areaName: json['area_name'] as String?,
+      isComplementaryMeal: isComp,
+      complementaryVendorMismatch: json['complementary_vendor_mismatch'] == true,
+      lockedVendorId: json['locked_vendor_id'] != null ? int.tryParse(json['locked_vendor_id'].toString()) : null,
+      lockedHotelId: json['locked_hotel_id'] != null ? int.tryParse(json['locked_hotel_id'].toString()) : null,
+      lockedHotelName: json['locked_hotel_name'] as String?,
     );
   }
 
@@ -111,6 +133,7 @@ class CartSummary {
         items: [],
         totalQuantity: 0,
         subtotal: 0,
+        originalSubtotal: 0,
         deliveryFee: 0,
         taxAmount: 0,
         grandTotal: 0,
@@ -118,5 +141,7 @@ class CartSummary {
         originalTiffinCharge: 0.0,
         discountPercentage: 0.0,
         areaName: null,
+        isComplementaryMeal: false,
+        complementaryVendorMismatch: false,
       );
 }

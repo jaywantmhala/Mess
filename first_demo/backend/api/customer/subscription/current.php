@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -34,6 +35,7 @@ $customerId = (int)$payload['sub'];
 
 try {
     $pdo = getDBConnection();
+    ensureComplementaryMealSchema($pdo);
 
     // ── Fallback: expire overdue subscriptions & reset wallet balance to 0 ──
     try {
@@ -109,6 +111,13 @@ try {
     $subscription['auto_renew'] = (bool)$subscription['auto_renew'];
     $subscription['price'] = number_format((float)$subscription['price'], 2, '.', '');
     $subscription['pause_history'] = json_decode($subscription['pause_history'] ?? '[]', true);
+
+    $compState = resolveComplementaryMealState($pdo, $customerId, $subscription);
+    $subscription['is_complementary_meal_next']    = $compState['is_complementary_meal_next'];
+    $subscription['complementary_meals_remaining'] = $compState['complementary_meals_remaining'];
+    $subscription['locked_vendor_id']              = $compState['locked_vendor_id'];
+    $subscription['locked_hotel_id']               = $compState['locked_hotel_id'];
+    $subscription['locked_hotel_name']             = $compState['locked_hotel_name'];
 
     // 2. Check if active subscription plan is serviceable at customer's current address
     //    Resolves the plan's service_location (new model) or falls back to sub_area (legacy).

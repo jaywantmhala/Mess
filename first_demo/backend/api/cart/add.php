@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -38,6 +39,21 @@ try {
     $menuStmt->execute([$menuItemId, $hotelId]);
     if (!$menuStmt->fetch()) {
         sendError('Menu item not found or unavailable.', 404);
+    }
+
+    // Enforce vendor lock strictly on the final complementary meal
+    $compAccess = validateComplementaryVendorAccess($pdo, $customerId, $hotelId);
+    if (!$compAccess['allowed']) {
+        http_response_code(409);
+        echo json_encode([
+            'success'                    => false,
+            'message'                    => $compAccess['message'],
+            'complementary_vendor_locked'=> true,
+            'locked_vendor_id'           => $compAccess['comp']['locked_vendor_id'],
+            'locked_hotel_id'            => $compAccess['comp']['locked_hotel_id'],
+            'locked_hotel_name'          => $compAccess['comp']['locked_hotel_name'],
+        ]);
+        exit;
     }
 
     // Check for hotel conflict in existing cart

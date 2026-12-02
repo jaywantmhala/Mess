@@ -16,11 +16,15 @@ class SubscriptionPlan {
   final double originalTiffinCharge;
   final double discountPercentage;
   final bool isActive;
+  final int complementaryMeals;
   /// Distance in km from the customer's address to this plan's sub-area.
   /// Null means distance is unknown (e.g. fallback plans with no GPS data).
   final double? distanceKm;
 
   bool get hasDiscount => originalTiffinCharge > tiffinCharge && originalTiffinCharge > 0;
+  bool get isFifteenDayPlan =>
+      duration == 15 ||
+      RegExp(r'\b15\s*-?\s*day', caseSensitive: false).hasMatch(planName);
 
   const SubscriptionPlan({
     required this.id,
@@ -39,6 +43,7 @@ class SubscriptionPlan {
     this.originalTiffinCharge = 0.0,
     this.discountPercentage = 0.0,
     required this.isActive,
+    this.complementaryMeals = 1,
     this.distanceKm,
   });
 
@@ -60,6 +65,7 @@ class SubscriptionPlan {
       originalTiffinCharge: double.tryParse((json['original_tiffin_charge'] ?? 0.0).toString()) ?? 0.0,
       discountPercentage: double.tryParse((json['discount_percentage'] ?? 0.0).toString()) ?? 0.0,
       isActive: int.tryParse(json['is_active'].toString()) == 1 || json['is_active'] == true,
+      complementaryMeals: int.tryParse((json['complementary_meals'] ?? 1).toString()) ?? 1,
       distanceKm: json['distance_km'] != null ? double.tryParse(json['distance_km'].toString()) : null,
     );
   }

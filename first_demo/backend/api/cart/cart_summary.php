@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../../helpers/tiffin_charge_helper.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 if (!function_exists('getCartSummary')) {
     function getCartSummary(PDO $pdo, int $customerId): array
@@ -21,7 +22,8 @@ if (!function_exists('getCartSummary')) {
                 m.food_type,
                 ci.hotel_id,
                 ci.customizations,
-                h.hotel_name AS hotel_name
+                h.hotel_name AS hotel_name,
+                h.vendor_id AS vendor_id
              FROM cart_items ci
              JOIN menus  m ON m.id = ci.menu_item_id
              JOIN hotels h ON h.id = ci.hotel_id
@@ -31,21 +33,32 @@ if (!function_exists('getCartSummary')) {
         $stmt->execute([$customerId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        $activeSub = getActiveSubscriptionRow($pdo, $customerId, false);
+        $compState = resolveComplementaryMealState($pdo, $customerId, $activeSub);
+        $isComplementaryMeal = $compState['is_complementary_meal_next'];
+
         if (empty($rows)) {
             $areaInfo = resolveAreaTiffinCharge($pdo, $customerId);
+            $emptyTiffin = $isComplementaryMeal ? 0.0 : (float)($areaInfo['tiffin_charge'] > 0 ? $areaInfo['tiffin_charge'] : 50.0);
             return [
-                'items'          => [],
-                'hotel'          => null,
-                'total_quantity' => 0,
-                'subtotal'       => '0.00',
-                'delivery_fee'   => '0.00',
-                'tax_amount'     => '0.00',
-                'grand_total'    => '0.00',
-                'tiffin_charge'          => number_format((float)($areaInfo['tiffin_charge'] > 0 ? $areaInfo['tiffin_charge'] : 50.0), 2, '.', ''),
-                'original_tiffin_charge' => number_format((float)($areaInfo['original_tiffin_charge'] ?? 0.0), 2, '.', ''),
-                'discount_percentage'    => (float)($areaInfo['discount_percentage'] ?? 0.0),
-                'has_discount'           => !empty($areaInfo['has_discount']),
-                'area_name'              => $areaInfo['area_name'],
+                'items'                       => [],
+                'hotel'                       => null,
+                'total_quantity'              => 0,
+                'subtotal'                    => '0.00',
+                'original_subtotal'           => '0.00',
+                'delivery_fee'                => '0.00',
+                'tax_amount'                  => '0.00',
+                'grand_total'                 => '0.00',
+                'tiffin_charge'               => number_format($emptyTiffin, 2, '.', ''),
+                'original_tiffin_charge'      => number_format((float)($areaInfo['original_tiffin_charge'] ?? 0.0), 2, '.', ''),
+                'discount_percentage'         => (float)($areaInfo['discount_percentage'] ?? 0.0),
+                'has_discount'                => !empty($areaInfo['has_discount']),
+                'area_name'                   => $areaInfo['area_name'],
+                'is_complementary_meal'       => $isComplementaryMeal,
+                'complementary_vendor_mismatch' => false,
+                'locked_vendor_id'            => $compState['locked_vendor_id'],
+                'locked_hotel_id'             => $compState['locked_hotel_id'],
+                'locked_hotel_name'           => $compState['locked_hotel_name'],
             ];
         }
 
@@ -53,6 +66,7 @@ if (!function_exists('getCartSummary')) {
         $subtotal      = 0.0;
         $totalQuantity = 0;
         $hotelId       = (int) $rows[0]['hotel_id'];
+        $vendorId      = (int) $rows[0]['vendor_id'];
         $hotelName     = $rows[0]['hotel_name'];
 
         foreach ($rows as $row) {
@@ -88,21 +102,35 @@ if (!function_exists('getCartSummary')) {
 
         $deliveryFee = 0.00;
         $taxAmount   = 0.00;
+        $originalSubtotal = $subtotal;
+        $vendorMismatch = ($isComplementaryMeal && $compState['locked_vendor_id'] !== null && $vendorId !== (int)$compState['locked_vendor_id']);
+
+        if ($isComplementaryMeal) {
+            $subtotal     = 0.00;
+            $tiffinCharge = 0.00;
+        }
+
         $grandTotal  = $subtotal + $deliveryFee + $taxAmount + $tiffinCharge;
 
         return [
-            'items'          => $items,
-            'hotel'          => ['id' => $hotelId, 'name' => $hotelName],
-            'total_quantity' => $totalQuantity,
-            'subtotal'       => number_format($subtotal,     2, '.', ''),
-            'delivery_fee'   => number_format($deliveryFee,  2, '.', ''),
-            'tax_amount'     => number_format($taxAmount,    2, '.', ''),
-            'grand_total'    => number_format($grandTotal,   2, '.', ''),
-            'tiffin_charge'          => number_format($tiffinCharge, 2, '.', ''),
-            'original_tiffin_charge' => number_format((float)($areaInfo['original_tiffin_charge'] ?? 0.0), 2, '.', ''),
-            'discount_percentage'    => (float)($areaInfo['discount_percentage'] ?? 0.0),
-            'has_discount'           => !empty($areaInfo['has_discount']),
-            'area_name'              => $areaName,
+            'items'                         => $items,
+            'hotel'                         => ['id' => $hotelId, 'vendor_id' => $vendorId, 'name' => $hotelName],
+            'total_quantity'                => $totalQuantity,
+            'subtotal'                      => number_format($subtotal,     2, '.', ''),
+            'original_subtotal'             => number_format($originalSubtotal, 2, '.', ''),
+            'delivery_fee'                  => number_format($deliveryFee,  2, '.', ''),
+            'tax_amount'                    => number_format($taxAmount,    2, '.', ''),
+            'grand_total'                   => number_format($grandTotal,   2, '.', ''),
+            'tiffin_charge'                 => number_format($tiffinCharge, 2, '.', ''),
+            'original_tiffin_charge'        => number_format((float)($areaInfo['original_tiffin_charge'] ?? 0.0), 2, '.', ''),
+            'discount_percentage'           => (float)($areaInfo['discount_percentage'] ?? 0.0),
+            'has_discount'                  => !empty($areaInfo['has_discount']),
+            'area_name'                     => $areaName,
+            'is_complementary_meal'         => $isComplementaryMeal,
+            'complementary_vendor_mismatch' => $vendorMismatch,
+            'locked_vendor_id'              => $compState['locked_vendor_id'],
+            'locked_hotel_id'               => $compState['locked_hotel_id'],
+            'locked_hotel_name'             => $compState['locked_hotel_name'],
         ];
     }
 }

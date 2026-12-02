@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
 require_once __DIR__ . '/../../../helpers/fcm.php';
+require_once __DIR__ . '/../../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -40,6 +41,7 @@ $reqPlanId = isset($body['plan_id']) ? (int)$body['plan_id'] : null;
 
 try {
     $pdo = getDBConnection();
+    ensureComplementaryMealSchema($pdo);
     $pdo->beginTransaction();
 
     // 1. Fetch current subscription
@@ -74,7 +76,7 @@ try {
 
     $planPrice = (float)$plan['price'];
     $duration = (int)$plan['duration'];
-    $planTotalDeliveries = (int)$plan['total_deliveries'];
+    $planTotalDeliveries = getEffectivePlanTotalDeliveries((int)$plan['total_deliveries']);
 
     // 3. Recharge wallet first (Plan amount is stored in user's wallet)
     $wStmt = $pdo->prepare("SELECT wallet_id, balance FROM wallets WHERE customer_id = ? FOR UPDATE");
@@ -120,12 +122,16 @@ try {
         $endDate->modify("+$duration days");
         $newEndDateStr = $endDate->format('Y-m-d');
 
-        // Update active subscription details
+        // Update active subscription details (+1 complementary meal included)
         $updSub = $pdo->prepare("
             UPDATE customer_subscriptions 
             SET status = 'ACTIVE', 
                 remaining_deliveries = remaining_deliveries + ?, 
                 total_deliveries = total_deliveries + ?, 
+                complementary_meals_remaining = 1,
+                complementary_locked_vendor_id = NULL,
+                complementary_locked_hotel_id = NULL,
+                complementary_locked_hotel_name = NULL,
                 end_date = ?, 
                 renewal_status = 'RENEWED',
                 updated_at = NOW() 

@@ -157,11 +157,12 @@ address: fullAddr,
 
 
 
-if (mounted && result.plans.isNotEmpty) {
+final visiblePlans = result.plans.where((p) => !p.isFifteenDayPlan).toList();
+if (mounted && visiblePlans.isNotEmpty) {
 
 setState(() {
 
-_plans = result.plans;
+_plans = visiblePlans;
 
 _serviceLocation = result.serviceLocation;
 
@@ -1831,50 +1832,57 @@ fontWeight: FontWeight.w500,
 
 const SizedBox(height: 6),
 
-Container(
-
-padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-
-decoration: BoxDecoration(
-
-color: const Color(0xFFF1F5F9),
-
-borderRadius: BorderRadius.circular(6),
-
-border: Border.all(color: const Color(0xFFE2E8F0)),
-
-),
-
-child: Row(
-
-mainAxisSize: MainAxisSize.min,
-
-children: [
-
-const Icon(Icons.restaurant_rounded, size: 12, color: Color(0xFF475569)),
-
-const SizedBox(width: 4),
-
-Text(
-
-'${plan.totalDeliveries} Meals • ${plan.mealType}',
-
-style: const TextStyle(
-
-fontSize: 11,
-
-fontWeight: FontWeight.w700,
-
-color: Color(0xFF334155),
-
-),
-
-),
-
-],
-
-),
-
+Wrap(
+  spacing: 6,
+  runSpacing: 6,
+  children: [
+    Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.restaurant_rounded, size: 12, color: Color(0xFF475569)),
+          const SizedBox(width: 4),
+          Text(
+            '${plan.totalDeliveries} Meals • ${plan.mealType}',
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF334155),
+            ),
+          ),
+        ],
+      ),
+    ),
+    Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDCFCE7),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFF86EFAC)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.card_giftcard_rounded, size: 12, color: Color(0xFF15803D)),
+          const SizedBox(width: 4),
+          Text(
+            '+${plan.complementaryMeals} Complementary Meal',
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF15803D),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ],
 ),
 
 ],
@@ -1952,6 +1960,8 @@ const SizedBox(height: 12),
 ...[
 
 'Access to all messes in your area',
+
+'${plan.complementaryMeals} Complementary Meal FREE at the end (must be from your previous meal\'s vendor)',
 
 'Area tiffin charge (₹${((_serviceLocation != null && _serviceLocation!.tiffinCharge > 0) ? _serviceLocation!.tiffinCharge : (plan.tiffinCharge > 0 ? plan.tiffinCharge : 50.0)).toStringAsFixed(0)}${(_serviceLocation?.hasDiscount == true || plan.hasDiscount) ? " • ${(_serviceLocation?.hasDiscount == true ? _serviceLocation!.discountPercentage : plan.discountPercentage).toStringAsFixed(0)}% OFF" : ""}) deducted from wallet per order',
 

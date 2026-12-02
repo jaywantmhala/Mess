@@ -120,12 +120,13 @@ try {
         require_once __DIR__ . '/../../../helpers/vendor_wallet_helper.php';
         $creditedAmount = VendorWalletHelper::creditVendorWalletForOrder($pdo, $orderId);
 
-        $orderSubStmt = $pdo->prepare("SELECT subscription_id, is_subscription_order FROM orders WHERE order_id = ?");
+        $orderSubStmt = $pdo->prepare("SELECT subscription_id, is_subscription_order, COALESCE(delivery_counted, 0) AS delivery_counted FROM orders WHERE order_id = ?");
         $orderSubStmt->execute([$orderId]);
         $orderSub = $orderSubStmt->fetch(PDO::FETCH_ASSOC);
 
         if ($orderSub && $orderSub['is_subscription_order'] && $orderSub['subscription_id']) {
             $subId = (int)$orderSub['subscription_id'];
+            $alreadyCounted = ((int)($orderSub['delivery_counted'] ?? 0) === 1);
 
             // 1. Update subscription_deliveries status to COMPLETED
             $updDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'COMPLETED' WHERE order_id = ?");
@@ -137,8 +138,12 @@ try {
             $subData = $subDataStmt->fetch(PDO::FETCH_ASSOC);
 
             if ($subData) {
-                $rem = max(0, (int)$subData['remaining_deliveries'] - 1);
-                $comp = (int)$subData['completed_deliveries'] + 1;
+                $rem = $alreadyCounted
+                    ? max(0, (int)$subData['remaining_deliveries'])
+                    : max(0, (int)$subData['remaining_deliveries'] - 1);
+                $comp = $alreadyCounted
+                    ? (int)$subData['completed_deliveries']
+                    : (int)$subData['completed_deliveries'] + 1;
                 
                 $newStatus = 'ACTIVE';
                 $expiryTime = null;

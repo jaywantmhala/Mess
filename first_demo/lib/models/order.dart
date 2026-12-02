@@ -9,6 +9,7 @@ class OrderResult {
   final String status;
   final double? tiffinCharge;
   final String? areaName;
+  final bool isComplementaryMeal;
 
   const OrderResult({
     required this.orderId,
@@ -19,6 +20,7 @@ class OrderResult {
     required this.status,
     this.tiffinCharge,
     this.areaName,
+    this.isComplementaryMeal = false,
   });
 
   factory OrderResult.fromJson(Map<String, dynamic> json) => OrderResult(
@@ -30,6 +32,7 @@ class OrderResult {
         status: json['status'] as String? ?? 'PLACED',
         tiffinCharge: json['tiffin_charge'] != null ? double.tryParse(json['tiffin_charge'].toString()) : null,
         areaName: json['area_name'] as String?,
+        isComplementaryMeal: json['is_complementary_meal'] == true,
       );
 }
 

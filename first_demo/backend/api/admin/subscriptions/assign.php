@@ -14,6 +14,7 @@ require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
 require_once __DIR__ . '/../../../helpers/fcm.php';
+require_once __DIR__ . '/../../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -55,6 +56,7 @@ try {
     try {
         $pdo->exec("ALTER TABLE `customer_subscriptions` DROP FOREIGN KEY `fk_cust_sub_plan` drop foreign key `fk_cust_sub_plan`");
     } catch (PDOException $ex) {}
+    ensureComplementaryMealSchema($pdo);
 
     $pdo->beginTransaction();
 
@@ -160,19 +162,20 @@ try {
     $txnStmt->execute([$walletId, $planPrice, $txnDescription, $newBalance]);
     $transactionId = (int)$pdo->lastInsertId();
 
-    // 6. Insert new active subscription record
+    // 6. Insert new active subscription record (+1 complementary meal included)
+    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries);
     $insSub = $pdo->prepare("
-        INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, completed_deliveries, start_date, end_date)
-        VALUES (?, ?, 'ACTIVE', ?, ?, 0, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
+        INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, completed_deliveries, complementary_meals_remaining, start_date, end_date)
+        VALUES (?, ?, 'ACTIVE', ?, ?, 0, 1, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
     ");
-    $insSub->execute([$customerId, $planId, $totalDeliveries, $totalDeliveries, $planDuration]);
+    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $planDuration]);
     $subscriptionId = (int)$pdo->lastInsertId();
 
     // 7. Generate subscription delivery dates schedule if subscription_deliveries table exists
     try {
         $startDate = new DateTime();
         $insDel = $pdo->prepare("INSERT INTO subscription_deliveries (subscription_id, customer_id, delivery_date, status) VALUES (?, ?, ?, 'PENDING')");
-        for ($i = 0; $i < $totalDeliveries; $i++) {
+        for ($i = 0; $i < $effectiveDeliveries; $i++) {
             $deliveryDateStr = $startDate->format('Y-m-d');
             $insDel->execute([$subscriptionId, $customerId, $deliveryDateStr]);
             $startDate->modify('+1 day');

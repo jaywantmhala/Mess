@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -50,6 +51,7 @@ try {
     try {
         $pdo->exec("ALTER TABLE `customer_subscriptions` DROP FOREIGN KEY `fk_cust_sub_plan`");
     } catch (PDOException $ex) {}
+    ensureComplementaryMealSchema($pdo);
     $pdo->beginTransaction();
 
     // 1. Fetch the subscription plan — try new plans table first, fallback to subscription_plans
@@ -146,12 +148,13 @@ try {
     $txnStmt->execute([$walletId, $planPrice, $txnDescription, $newBalance]);
     $transactionId = (int)$pdo->lastInsertId();
 
-    // 7. Insert customer subscription record
+    // 7. Insert customer subscription record (+1 complementary meal included)
+    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries);
     $insSub = $pdo->prepare("
-        INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, start_date, end_date)
-        VALUES (?, ?, 'ACTIVE', ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
+        INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, complementary_meals_remaining, start_date, end_date)
+        VALUES (?, ?, 'ACTIVE', ?, ?, 1, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
     ");
-    $insSub->execute([$customerId, $planId, $totalDeliveries, $planDuration]);
+    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $planDuration]);
     $subscriptionId = (int)$pdo->lastInsertId();
 
     $pdo->commit();
@@ -159,7 +162,7 @@ try {
     sendSuccess('Subscription plan purchased successfully.', [
         'subscription_id'      => $subscriptionId,
         'plan_name'            => $planName,
-        'remaining_deliveries' => $totalDeliveries,
+        'remaining_deliveries' => $effectiveDeliveries,
         'price_paid'           => number_format($planPrice, 2, '.', ''),
         'wallet_new_balance'   => number_format($newBalance, 2, '.', ''),
         'transaction_id'       => $transactionId

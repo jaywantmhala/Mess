@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/validation.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -235,6 +236,8 @@ try {
         $p['sub_area_name']    = $resolvedLocation['location_name'] ?? 'Service Area';
     }
     unset($p);
+
+    $plans = enrichPlansWithComplementaryMetadata($plans);
 
     $isServiceable = !empty($plans);
 

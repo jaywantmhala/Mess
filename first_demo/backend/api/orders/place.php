@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../helpers/ably_helper.php';
 require_once __DIR__ . '/../../helpers/meal_helper.php';
 require_once __DIR__ . '/../../helpers/tiffin_charge_helper.php';
 require_once __DIR__ . '/../../helpers/redis_helper.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 
 header('Content-Type: application/json; charset=utf-8');
@@ -71,6 +72,7 @@ try {
 
     if (empty($deliveryAddress)) { sendError('delivery_address cannot be empty.', 422); }
 
+    ensureComplementaryMealSchema($pdo);
     $pdo->beginTransaction();
 
     // ── 1. Fetch all cart items ──────────────────────────────────────────────
@@ -91,6 +93,12 @@ try {
     }
 
     $hotelId  = (int) $cartItems[0]['hotel_id'];
+    $targetHotelStmt = $pdo->prepare("SELECT vendor_id, hotel_name FROM hotels WHERE id = ? LIMIT 1");
+    $targetHotelStmt->execute([$hotelId]);
+    $targetHotelRow = $targetHotelStmt->fetch(PDO::FETCH_ASSOC);
+    $targetVendorId = $targetHotelRow ? (int)$targetHotelRow['vendor_id'] : 0;
+    $targetHotelName = $targetHotelRow ? (string)$targetHotelRow['hotel_name'] : 'Hotel';
+
     $subtotal = 0.0;
     foreach ($cartItems as $item) {
         $subtotal += (float)$item['price'] * (int)$item['quantity'];
@@ -120,54 +128,68 @@ try {
         $walletBalance = (float) $wallet['balance'];
     }
 
-    // ── 4 & 5. Area Tiffin Charge & Wallet deduction logic ──────────────────
-    $subStmt = $pdo->prepare("
-        SELECT id, remaining_deliveries, status 
-        FROM customer_subscriptions 
-        WHERE customer_id = ? 
-          AND status = 'ACTIVE' 
-          AND end_date >= CURDATE() 
-          AND remaining_deliveries > 0
-        LIMIT 1
-    ");
-    $subStmt->execute([$customerId]);
-    $activeSub = $subStmt->fetch(PDO::FETCH_ASSOC);
+    // ── 4 & 5. Active Subscription, Complementary Meal Lock & Wallet Logic ──
+    $activeSub = getActiveSubscriptionRow($pdo, $customerId, true);
+    $compState = resolveComplementaryMealState($pdo, $customerId, $activeSub);
 
-    $isSubscriptionOrder = 0;
-    $subscriptionId = null;
+    $isSubscriptionOrder      = 0;
+    $isComplementaryMealOrder = 0;
+    $subscriptionId           = null;
 
-    // ── Payment Mode & Wallet Handling ─────────────────────────────────────
-    $isCod = (strtoupper($paymentMethod) === 'COD');
-    if ($isCod) {
-        // Cash On Delivery: No wallet balance check or deduction required
-        $walletDeducted   = 0.00;
-        $remainingPayable = round($grandTotal, 2);
-
-        if ($activeSub) {
-            $isSubscriptionOrder = 1;
-            $subscriptionId = (int)$activeSub['id'];
-            $remainingPayable = 0.00;
+    if ($compState['is_complementary_meal_next']) {
+        // Enforce vendor lock ONLY on the final complementary meal
+        if ($compState['locked_vendor_id'] !== null && $targetVendorId !== (int)$compState['locked_vendor_id']) {
+            $lockedName = $compState['locked_hotel_name'] ?: 'your previous vendor';
+            throw new Exception(
+                "Your last meal is a Complementary Meal and can only be ordered from {$lockedName} (same vendor as your previous meal order).",
+                422
+            );
         }
+
+        $isSubscriptionOrder      = 1;
+        $isComplementaryMealOrder = 1;
+        $subscriptionId           = (int)$activeSub['id'];
+        $subtotal                 = 0.00;
+        $areaTiffinCharge         = 0.00;
+        $deliveryFee              = 0.00;
+        $taxAmount                = 0.00;
+        $grandTotal               = 0.00;
+        $walletDeducted           = 0.00;
+        $remainingPayable         = 0.00;
     } else {
-        // Wallet or other prepaid methods: Verify wallet balance against area-wise tiffin charge
-        if ($walletBalance < $areaTiffinCharge) {
-            throw new Exception("Insufficient wallet balance. Minimum ₹" . number_format($areaTiffinCharge, 2) . " ($areaName Tiffin Charge) required in wallet to place an order.", 422);
-        }
+        // ── Payment Mode & Wallet Handling (Regular / Normal Subscription Meals) ──
+        $isCod = (strtoupper($paymentMethod) === 'COD');
+        if ($isCod) {
+            // Cash On Delivery: No wallet balance check or deduction required
+            $walletDeducted   = 0.00;
+            $remainingPayable = round($grandTotal, 2);
 
-        $walletDeducted   = $areaTiffinCharge;
-        $remainingPayable = round(max(0.0, $grandTotal - $walletDeducted), 2);
-
-        if (strtoupper($paymentMethod) === 'WALLET' && $walletBalance >= $grandTotal) {
-            // Customer has sufficient balance to cover the entire order including tiffin charge
-            $walletDeducted   = $grandTotal;
-            $remainingPayable = 0.00;
-        }
-
-        if ($activeSub) {
-            $isSubscriptionOrder = 1;
-            $subscriptionId = (int)$activeSub['id'];
-            if (strtoupper($paymentMethod) !== 'WALLET') {
+            if ($activeSub) {
+                $isSubscriptionOrder = 1;
+                $subscriptionId = (int)$activeSub['id'];
                 $remainingPayable = 0.00;
+            }
+        } else {
+            // Wallet or other prepaid methods: Verify wallet balance against area-wise tiffin charge
+            if ($walletBalance < $areaTiffinCharge) {
+                throw new Exception("Insufficient wallet balance. Minimum ₹" . number_format($areaTiffinCharge, 2) . " ($areaName Tiffin Charge) required in wallet to place an order.", 422);
+            }
+
+            $walletDeducted   = $areaTiffinCharge;
+            $remainingPayable = round(max(0.0, $grandTotal - $walletDeducted), 2);
+
+            if (strtoupper($paymentMethod) === 'WALLET' && $walletBalance >= $grandTotal) {
+                // Customer has sufficient balance to cover the entire order including tiffin charge
+                $walletDeducted   = $grandTotal;
+                $remainingPayable = 0.00;
+            }
+
+            if ($activeSub) {
+                $isSubscriptionOrder = 1;
+                $subscriptionId = (int)$activeSub['id'];
+                if (strtoupper($paymentMethod) !== 'WALLET') {
+                    $remainingPayable = 0.00;
+                }
             }
         }
     }
@@ -175,11 +197,12 @@ try {
 
     // ── 6. Insert order ──────────────────────────────────────────────────────
     $deliveryOtp = strval(rand(1000, 9999));
+    $deliveryCounted = ($isSubscriptionOrder && $subscriptionId) ? 1 : 0;
     $orderStmt = $pdo->prepare(
         "INSERT INTO orders
             (customer_id, hotel_id, subtotal, delivery_fee, tax_amount,
-             grand_total, wallet_deducted, payment_method, delivery_address, status, delivery_otp, subscription_id, is_subscription_order, meal_type, tiffin_charge, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'created_order', ?, ?, ?, ?, ?, NOW())"
+             grand_total, wallet_deducted, payment_method, delivery_address, status, delivery_otp, subscription_id, is_subscription_order, is_complementary_meal, delivery_counted, meal_type, tiffin_charge, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'created_order', ?, ?, ?, ?, ?, ?, ?, NOW())"
     );
     $orderStmt->execute([
         $customerId,
@@ -194,20 +217,36 @@ try {
         $deliveryOtp,
         $subscriptionId,
         $isSubscriptionOrder,
+        $isComplementaryMealOrder,
+        $deliveryCounted,
         $mealType,
         $areaTiffinCharge
     ]);
     $orderId = (int) $pdo->lastInsertId();
 
-    // If subscription order, update remaining deliveries and link delivery
+    // If subscription order, update remaining deliveries, complementary meal state, and vendor lock
     if ($isSubscriptionOrder && $subscriptionId) {
-        $updSubStmt = $pdo->prepare("
-            UPDATE customer_subscriptions
-            SET remaining_deliveries = GREATEST(0, remaining_deliveries - 1),
-                completed_deliveries = completed_deliveries + 1
-            WHERE id = ?
-        ");
-        $updSubStmt->execute([$subscriptionId]);
+        if ($isComplementaryMealOrder) {
+            $updSubStmt = $pdo->prepare("
+                UPDATE customer_subscriptions
+                SET remaining_deliveries = GREATEST(0, remaining_deliveries - 1),
+                    completed_deliveries = completed_deliveries + 1,
+                    complementary_meals_remaining = GREATEST(0, COALESCE(complementary_meals_remaining, 1) - 1)
+                WHERE id = ?
+            ");
+            $updSubStmt->execute([$subscriptionId]);
+        } else {
+            $updSubStmt = $pdo->prepare("
+                UPDATE customer_subscriptions
+                SET remaining_deliveries = GREATEST(0, remaining_deliveries - 1),
+                    completed_deliveries = completed_deliveries + 1,
+                    complementary_locked_vendor_id = ?,
+                    complementary_locked_hotel_id = ?,
+                    complementary_locked_hotel_name = ?
+                WHERE id = ?
+            ");
+            $updSubStmt->execute([$targetVendorId, $hotelId, $targetHotelName, $subscriptionId]);
+        }
 
         $pendingDelStmt = $pdo->prepare("
             SELECT id FROM subscription_deliveries 
@@ -393,16 +432,17 @@ try {
     }
 
     sendSuccess('Order placed successfully.', [
-        'order_id'           => $orderId,
-        'meal_type'          => $mealType,
-        'grand_total'        => number_format($grandTotal,        2, '.', ''),
-        'wallet_deducted'    => number_format($walletDeducted,    2, '.', ''),
-        'remaining_payable'  => number_format($remainingPayable,  2, '.', ''),
-        'new_wallet_balance' => number_format($newWalletBalance,  2, '.', ''),
-        'status'             => 'created_order',
-        'delivery_otp'       => $deliveryOtp,
-        'tiffin_charge'      => number_format($areaTiffinCharge,  2, '.', ''),
-        'area_name'          => $areaName,
+        'order_id'              => $orderId,
+        'meal_type'             => $mealType,
+        'grand_total'           => number_format($grandTotal,        2, '.', ''),
+        'wallet_deducted'       => number_format($walletDeducted,    2, '.', ''),
+        'remaining_payable'     => number_format($remainingPayable,  2, '.', ''),
+        'new_wallet_balance'    => number_format($newWalletBalance,  2, '.', ''),
+        'status'                => 'created_order',
+        'delivery_otp'          => $deliveryOtp,
+        'tiffin_charge'         => number_format($areaTiffinCharge,  2, '.', ''),
+        'area_name'             => $areaName,
+        'is_complementary_meal' => (bool)$isComplementaryMealOrder,
     ]);
 
 } catch (Exception $e) {

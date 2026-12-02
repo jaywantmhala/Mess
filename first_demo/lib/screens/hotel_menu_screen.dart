@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import '../models/hotel.dart';
 import '../services/auth_service.dart';
 import '../services/cart_service.dart';
+import '../services/hotel_service.dart';
 import '../models/cart.dart';
 import '../widgets/view_cart_bar.dart';
 import '../utils/app_config.dart';
@@ -31,6 +32,7 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
 
   List<Map<String, dynamic>> _menuItems = [];
   CartSummary? _cartSummary;
+  ComplementaryMealStatus _complementaryStatus = const ComplementaryMealStatus();
 
   bool _filterVeg = false;
   bool _filterNonVeg = false;
@@ -55,6 +57,19 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
     }
 
     return items;
+  }
+
+  Future<void> _loadComplementaryStatus() async {
+    try {
+      final status = await HotelService.instance.getComplementaryMealStatus();
+      if (mounted) {
+        setState(() {
+          _complementaryStatus = status;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load complementary status: $e');
+    }
   }
 
   Future<void> _loadCart() async {
@@ -94,6 +109,12 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
     int menuItemId, {
     List<String>? selectedOptionals,
   }) async {
+    if (_complementaryStatus.isHotelLockedOut(widget.hotel.vendorId)) {
+      _showComplementaryLockDialog(
+        _complementaryStatus.lockedHotelName ?? 'your previous vendor',
+      );
+      return;
+    }
     try {
       final summary = await CartService.instance.addItem(
         menuItemId: menuItemId,
@@ -104,11 +125,51 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
       setState(() {
         _cartSummary = summary;
       });
+    } on ComplementaryVendorLockException catch (e) {
+      _showComplementaryLockDialog(e.lockedHotelName);
     } on HotelConflictException catch (e) {
       _showHotelConflictDialog(e, menuItemId);
     } catch (e) {
       _showErrorSnackBar('Failed to add item: $e');
     }
+  }
+
+  void _showComplementaryLockDialog(String lockedHotelName) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.lock_outline_rounded, color: Color(0xFFDC2626)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Complementary Meal Locked',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Your last meal in this plan is a FREE Complementary Meal. It can only be ordered from "$lockedHotelName" (the vendor of your previous meal order).',
+          style: const TextStyle(fontSize: 13.5, height: 1.4),
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: zomatoRed,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Okay'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _handleAddToCart(Map<String, dynamic> item) async {
@@ -795,6 +856,7 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
       });
     _fetchMenu();
     _loadCart();
+    _loadComplementaryStatus();
   }
 
   @override
@@ -880,6 +942,7 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
               onRefresh: () async {
                 await _fetchMenu();
                 await _loadCart();
+                await _loadComplementaryStatus();
               },
               child: CustomScrollView(
                 controller: _scrollController,
@@ -893,6 +956,8 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildHotelHeader(),
+                        if (_complementaryStatus.isComplementaryMealNext)
+                          _buildComplementaryMealBanner(),
                         // if (_menuItems.isNotEmpty) ...[
                         //   _buildOffers(),
                         //   _buildFiltersRow(),
@@ -1157,6 +1222,68 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
             child: const Text(
               'Clear Filters',
               style: TextStyle(color: zomatoRed, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComplementaryMealBanner() {
+    final bool isLockedOut =
+        _complementaryStatus.isHotelLockedOut(widget.hotel.vendorId);
+    final String lockedName =
+        _complementaryStatus.lockedHotelName ?? 'your previous vendor';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isLockedOut ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isLockedOut ? const Color(0xFFFECACA) : const Color(0xFFA7F3D0),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isLockedOut ? Icons.lock_rounded : Icons.card_giftcard_rounded,
+            color: isLockedOut ? const Color(0xFFDC2626) : const Color(0xFF059669),
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isLockedOut
+                      ? 'Complementary Meal Locked to $lockedName'
+                      : 'FREE Complementary Meal Unlocked!',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: isLockedOut
+                        ? const Color(0xFF991B1B)
+                        : const Color(0xFF065F46),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isLockedOut
+                      ? 'Your final complementary meal can only be ordered from $lockedName (the vendor from your previous meal). You cannot order it from another vendor.'
+                      : 'This is your last meal in the plan and is 100% complementary (₹0).',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: isLockedOut
+                        ? const Color(0xFF7F1D1D)
+                        : const Color(0xFF047857),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

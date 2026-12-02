@@ -32,15 +32,18 @@ class _CartScreenState extends State<CartScreen> {
   String _deliveryAddress = 'Fetching address...';
   String _selectedPaymentMethod = 'COD';
 
-  double get _effectiveTiffinCharge =>
-      _cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0;
+  double get _effectiveTiffinCharge => _cart.isComplementaryMeal
+      ? 0.0
+      : (_cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0);
 
-  double get _baseBill => _cart.grandTotal > 0
-      ? _cart.grandTotal
-      : (_cart.subtotal +
-            _effectiveTiffinCharge +
-            _cart.deliveryFee +
-            _cart.taxAmount);
+  double get _baseBill => _cart.isComplementaryMeal
+      ? 0.0
+      : (_cart.grandTotal > 0
+          ? _cart.grandTotal
+          : (_cart.subtotal +
+                _effectiveTiffinCharge +
+                _cart.deliveryFee +
+                _cart.taxAmount));
 
   double get _payableAmount => _baseBill;
 
@@ -377,8 +380,25 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Future<void> _placeOrder() async {
+    if (_cart.isComplementaryMeal && _cart.complementaryVendorMismatch) {
+      final lockedName = _cart.lockedHotelName ?? 'your previous vendor';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Your complementary meal can only be ordered from $lockedName. Please clear your cart and order from $lockedName.',
+          ),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+      return;
+    }
+
     final tiffinCharge = _effectiveTiffinCharge;
-    if (_selectedPaymentMethod == 'WALLET') {
+    if (!_cart.isComplementaryMeal && _selectedPaymentMethod == 'WALLET') {
       final hasSub = await _verifySubscriptionForWallet();
       if (!mounted) return;
       if (!hasSub) {
@@ -386,7 +406,9 @@ class _CartScreenState extends State<CartScreen> {
         return;
       }
     }
-    if (_selectedPaymentMethod == 'WALLET' && _walletBalance < tiffinCharge) {
+    if (!_cart.isComplementaryMeal &&
+        _selectedPaymentMethod == 'WALLET' &&
+        _walletBalance < tiffinCharge) {
       final areaSuffix = (_cart.areaName != null && _cart.areaName!.isNotEmpty)
           ? " (${_cart.areaName} Tiffin Charge)"
           : "";
@@ -635,6 +657,10 @@ class _CartScreenState extends State<CartScreen> {
         children: [
           // 1. Hotel info banner card
           _buildHotelBanner(),
+          if (_cart.isComplementaryMeal) ...[
+            const SizedBox(height: 12),
+            _buildComplementaryCartBanner(),
+          ],
           const SizedBox(height: 20),
 
           // 2. Items Header
@@ -694,6 +720,89 @@ class _CartScreenState extends State<CartScreen> {
 
           // 6. Safe & Secure Payments Banner
           _buildSecurePaymentsBanner(),
+        ],
+      ),
+    );
+  }
+
+  // ── Complementary Meal Banner ─────────────────────────────────────────────────
+
+  Widget _buildComplementaryCartBanner() {
+    final bool isMismatch = _cart.complementaryVendorMismatch;
+    final String lockedName = _cart.lockedHotelName ?? 'your previous vendor';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isMismatch ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isMismatch ? const Color(0xFFFECACA) : const Color(0xFFA7F3D0),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isMismatch ? Icons.lock_rounded : Icons.card_giftcard_rounded,
+                color: isMismatch
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFF059669),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isMismatch
+                      ? 'Complementary Meal Locked to $lockedName'
+                      : 'FREE Complementary Meal Applied (₹0)',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: isMismatch
+                        ? const Color(0xFF991B1B)
+                        : const Color(0xFF065F46),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isMismatch
+                ? 'Your final complementary meal can only be ordered from $lockedName (the vendor from your previous meal order). Please clear your cart to order from $lockedName.'
+                : 'This is your last meal in the plan and is 100% complementary — ₹0 will be deducted.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.35,
+              color: isMismatch
+                  ? const Color(0xFF7F1D1D)
+                  : const Color(0xFF047857),
+            ),
+          ),
+          if (isMismatch) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _clearCart,
+                icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                label: const Text('Clear Cart'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1166,8 +1275,11 @@ class _CartScreenState extends State<CartScreen> {
           // Row 1: Item Total
           _buildBillRow(
             'Item Total (${_cart.totalQuantity})',
-            '₹${_cart.subtotal.toStringAsFixed(2)}',
+            _cart.isComplementaryMeal
+                ? 'FREE'
+                : '₹${_cart.subtotal.toStringAsFixed(2)}',
             isBold: false,
+            valueColor: _cart.isComplementaryMeal ? const Color(0xFF10B981) : null,
           ),
           const SizedBox(height: 12),
 
@@ -1186,7 +1298,7 @@ class _CartScreenState extends State<CartScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (_cart.hasDiscount) ...[
+                  if (_cart.hasDiscount && !_cart.isComplementaryMeal) ...[
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1210,7 +1322,7 @@ class _CartScreenState extends State<CartScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_cart.hasDiscount) ...[
+                  if (_cart.hasDiscount && !_cart.isComplementaryMeal) ...[
                     Text(
                       '₹${_cart.originalTiffinCharge.toStringAsFixed(2)}',
                       style: TextStyle(
@@ -1223,11 +1335,15 @@ class _CartScreenState extends State<CartScreen> {
                     const SizedBox(width: 6),
                   ],
                   Text(
-                    '₹${tiffinCharge.toStringAsFixed(2)}',
+                    _cart.isComplementaryMeal
+                        ? 'FREE'
+                        : '₹${tiffinCharge.toStringAsFixed(2)}',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: _cart.hasDiscount ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
+                      color: (_cart.isComplementaryMeal || _cart.hasDiscount)
+                          ? const Color(0xFF16A34A)
+                          : const Color(0xFF0F172A),
                     ),
                   ),
                 ],
@@ -1379,7 +1495,9 @@ class _CartScreenState extends State<CartScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                _selectedPaymentMethod == 'COD' ? 'Pay Cash on Delivery' : 'To Pay (Net Payable)',
+                _cart.isComplementaryMeal
+                    ? 'Complementary Meal (Total)'
+                    : (_selectedPaymentMethod == 'COD' ? 'Pay Cash on Delivery' : 'To Pay (Net Payable)'),
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
@@ -1387,11 +1505,15 @@ class _CartScreenState extends State<CartScreen> {
                 ),
               ),
               Text(
-                '₹${payableAmount.toStringAsFixed(2)}',
-                style: const TextStyle(
+                _cart.isComplementaryMeal
+                    ? 'FREE (₹0)'
+                    : '₹${payableAmount.toStringAsFixed(2)}',
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
-                  color: Color(0xFFEF4444),
+                  color: _cart.isComplementaryMeal
+                      ? const Color(0xFF10B981)
+                      : const Color(0xFFEF4444),
                 ),
               ),
             ],
@@ -1441,7 +1563,12 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildBillRow(String label, String value, {required bool isBold}) {
+  Widget _buildBillRow(
+    String label,
+    String value, {
+    required bool isBold,
+    Color? valueColor,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -1458,7 +1585,7 @@ class _CartScreenState extends State<CartScreen> {
           style: TextStyle(
             fontSize: 14,
             fontWeight: isBold ? FontWeight.w900 : FontWeight.w700,
-            color: const Color(0xFF0F172A),
+            color: valueColor ?? const Color(0xFF0F172A),
           ),
         ),
       ],
@@ -1957,11 +2084,15 @@ class _CartScreenState extends State<CartScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  '₹${payableAmount.toStringAsFixed(payableAmount % 1 == 0 ? 0 : 2)}',
-                                  style: const TextStyle(
+                                  _cart.isComplementaryMeal
+                                      ? 'FREE (₹0)'
+                                      : '₹${payableAmount.toStringAsFixed(payableAmount % 1 == 0 ? 0 : 2)}',
+                                  style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
-                                    color: Color(0xFF0F172A),
+                                    color: _cart.isComplementaryMeal
+                                        ? const Color(0xFF10B981)
+                                        : const Color(0xFF0F172A),
                                   ),
                                 ),
                                 const SizedBox(width: 2),
@@ -1976,12 +2107,16 @@ class _CartScreenState extends State<CartScreen> {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                isCod
-                                    ? 'Cash on Delivery'
-                                    : 'Wallet: ₹${_walletBalance.toStringAsFixed(_walletBalance % 1 == 0 ? 0 : 2)}',
+                                _cart.isComplementaryMeal
+                                    ? 'Complementary Last Meal'
+                                    : (isCod
+                                        ? 'Cash on Delivery'
+                                        : 'Wallet: ₹${_walletBalance.toStringAsFixed(_walletBalance % 1 == 0 ? 0 : 2)}'),
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isCod ? const Color(0xFFD97706) : const Color(0xFF10B981),
+                                  color: _cart.isComplementaryMeal
+                                      ? const Color(0xFF10B981)
+                                      : (isCod ? const Color(0xFFD97706) : const Color(0xFF10B981)),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -1996,9 +2131,15 @@ class _CartScreenState extends State<CartScreen> {
 
                 // Right: Order Button
                 ElevatedButton(
-                  onPressed: _isPlacingOrder ? null : _placeOrder,
+                  onPressed: (_isPlacingOrder ||
+                          (_cart.isComplementaryMeal &&
+                              _cart.complementaryVendorMismatch))
+                      ? null
+                      : _placeOrder,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFEF4444),
+                    backgroundColor: _cart.isComplementaryMeal
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFFEF4444),
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
@@ -2019,7 +2160,9 @@ class _CartScreenState extends State<CartScreen> {
                           ),
                         )
                       : Text(
-                          isCod ? 'Place Order (COD)' : 'Pay with Wallet',
+                          _cart.isComplementaryMeal
+                              ? 'Claim Free Meal'
+                              : (isCod ? 'Place Order (COD)' : 'Pay with Wallet'),
                           style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w800,

@@ -78,6 +78,26 @@ class NearbyHotelsResponse {
   NearbyHotelsResponse({required this.hotels, required this.hasActiveSubscription, this.message});
 }
 
+class ComplementaryMealStatus {
+  final bool isComplementaryMealNext;
+  final int? lockedVendorId;
+  final int? lockedHotelId;
+  final String? lockedHotelName;
+
+  const ComplementaryMealStatus({
+    this.isComplementaryMealNext = false,
+    this.lockedVendorId,
+    this.lockedHotelId,
+    this.lockedHotelName,
+  });
+
+  bool isHotelLockedOut(int hotelVendorId) {
+    return isComplementaryMealNext &&
+        lockedVendorId != null &&
+        hotelVendorId != lockedVendorId;
+  }
+}
+
 class HotelService {
   HotelService._();
   static final HotelService instance = HotelService._();
@@ -160,9 +180,10 @@ class HotelService {
 
         final plans = list
             .map((item) => SubscriptionPlan.fromJson(item as Map<String, dynamic>))
+            .where((plan) => !plan.isFifteenDayPlan)
             .toList();
         return ServiceablePlansResult(
-          serviceable: isServiceable,
+          serviceable: isServiceable && plans.isNotEmpty,
           plans: plans,
           serviceLocation: serviceLocation,
         );
@@ -251,6 +272,34 @@ class HotelService {
     } catch (e) {
       debugPrint('Error checking active subscription: $e');
       return false;
+    }
+  }
+
+  /// Resolves whether the customer's next order is the final complementary meal
+  /// and whether it is locked to a specific vendor from the preceding order.
+  Future<ComplementaryMealStatus> getComplementaryMealStatus() async {
+    try {
+      final data = await getCurrentSubscription();
+      final sub = data?['subscription'] as Map<String, dynamic>?;
+      if (sub == null) return const ComplementaryMealStatus();
+
+      final status = (sub['status'] ?? '').toString().toUpperCase();
+      final remaining = int.tryParse(sub['remaining_deliveries']?.toString() ?? '0') ?? 0;
+      final compRemaining = int.tryParse((sub['complementary_meals_remaining'] ?? 1).toString()) ?? 1;
+      final bool isNext = (sub['is_complementary_meal_next'] == true) ||
+          (status == 'ACTIVE' && remaining == 1 && compRemaining > 0);
+
+      if (!isNext) return const ComplementaryMealStatus();
+
+      return ComplementaryMealStatus(
+        isComplementaryMealNext: true,
+        lockedVendorId: int.tryParse(sub['locked_vendor_id']?.toString() ?? ''),
+        lockedHotelId: int.tryParse(sub['locked_hotel_id']?.toString() ?? ''),
+        lockedHotelName: sub['locked_hotel_name']?.toString(),
+      );
+    } catch (e) {
+      debugPrint('Error checking complementary meal status: $e');
+      return const ComplementaryMealStatus();
     }
   }
 

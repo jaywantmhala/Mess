@@ -17,6 +17,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/validation.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 const GPS_TOLERANCE_KM = 0.2;
 
@@ -162,6 +163,8 @@ try {
         $p['distance_km']         = (float)$nearestLocation['distance_km'];
     }
     unset($p);
+
+    $plans = enrichPlansWithComplementaryMetadata($plans);
 
     $areaTiffin = (!empty($nearestLocation['tiffin_charge']) && (float)$nearestLocation['tiffin_charge'] > 0)
         ? (float)$nearestLocation['tiffin_charge']

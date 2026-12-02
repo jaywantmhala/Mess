@@ -21,6 +21,21 @@ class HotelConflictException implements Exception {
       'Your cart has items from "$existingHotelName". Clear cart to add from new mess.';
 }
 
+class ComplementaryVendorLockException implements Exception {
+  final String lockedHotelName;
+  final int? lockedVendorId;
+  final String message;
+
+  const ComplementaryVendorLockException({
+    required this.lockedHotelName,
+    this.lockedVendorId,
+    required this.message,
+  });
+
+  @override
+  String toString() => message;
+}
+
 class CartService {
   CartService._();
   static final CartService instance = CartService._();
@@ -89,6 +104,18 @@ class CartService {
 
       final body = jsonDecode(response.body) as Map<String, dynamic>;
 
+      // Complementary meal vendor lock
+      if (body['complementary_vendor_locked'] == true) {
+        throw ComplementaryVendorLockException(
+          lockedHotelName: body['locked_hotel_name']?.toString() ?? 'your previous vendor',
+          lockedVendorId: body['locked_vendor_id'] != null
+              ? int.tryParse(body['locked_vendor_id'].toString())
+              : null,
+          message: body['message']?.toString() ??
+              'Your complementary meal can only be ordered from your previous meal\'s vendor.',
+        );
+      }
+
       // Hotel conflict
       if (body['hotel_conflict'] == true) {
         throw HotelConflictException(
@@ -101,6 +128,8 @@ class CartService {
         return CartSummary.fromJson(body['data'] as Map<String, dynamic>);
       }
       throw Exception(body['message'] ?? 'Failed to add item');
+    } on ComplementaryVendorLockException {
+      rethrow;
     } on HotelConflictException {
       rethrow;
     } on SocketException {

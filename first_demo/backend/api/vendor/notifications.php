@@ -11,6 +11,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/notification_retention_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -36,6 +37,9 @@ $vendorId = (int)$payload['sub'];
 $pdo = getDBConnection();
 
 try {
+    purgeExpiredNotificationsThrottled($pdo);
+    $minCreatedAt = getNotificationMinCreatedAt($pdo, 'vendors', $vendorId);
+
     $notifications = [];
     $vendorStates = [];
     $vendorDistricts = [];
@@ -76,15 +80,17 @@ try {
         $readIds[$r['notification_type'] . '_' . $r['notification_id']] = true;
     }
 
-    // 1. Fetch Admin Broadcasts targeted to vendors or all
+    // 1. Fetch Admin Broadcasts targeted to vendors or all (only after signup & within 7 days)
     $adminSql = "
         SELECT id, title, body, target, state, district, taluka, click_action, image_url, created_at
         FROM admin_notifications
         WHERE LOWER(target) IN ('vendors', 'vendor', 'all')
+          AND created_at >= :min_created_at
         ORDER BY id DESC
         LIMIT 100
     ";
-    $adminStmt = $pdo->query($adminSql);
+    $adminStmt = $pdo->prepare($adminSql);
+    $adminStmt->execute([':min_created_at' => $minCreatedAt]);
     $adminRows = $adminStmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($adminRows as $row) {
@@ -161,12 +167,17 @@ try {
     $userSql = "
         SELECT id, title, body, type, image_url, data, is_read, created_at
         FROM user_notifications
-        WHERE LOWER(user_type) IN ('vendor', 'vendors', 'all') AND (user_id = :vid OR user_id IS NULL)
+        WHERE LOWER(user_type) IN ('vendor', 'vendors', 'all')
+          AND (user_id = :vid OR user_id IS NULL)
+          AND created_at >= :min_created_at
         ORDER BY id DESC
         LIMIT 100
     ";
     $uStmt = $pdo->prepare($userSql);
-    $uStmt->execute([':vid' => $vendorId]);
+    $uStmt->execute([
+        ':vid'            => $vendorId,
+        ':min_created_at' => $minCreatedAt,
+    ]);
     $uRows = $uStmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($uRows as $row) {
@@ -199,10 +210,12 @@ try {
             LEFT JOIN customers c ON c.id = o.customer_id
             LEFT JOIN drivers d ON d.id = o.driver_id
             WHERE o.hotel_id IN ($inClause)
+              AND COALESCE(o.updated_at, o.created_at) >= ?
             ORDER BY o.order_id DESC
             LIMIT 20
         ";
-        $oStmt = $pdo->query($orderSql);
+        $oStmt = $pdo->prepare($orderSql);
+        $oStmt->execute([$minCreatedAt]);
         $orderRows = $oStmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($orderRows as $o) {

@@ -1122,6 +1122,11 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                   // ── 6. Customer Guide Video ("How Hungrily Works") ──────────
                   CustomerGuideVideoCard(
                     isActiveListenable: widget.isTabActiveListenable,
+                    assetPath: CustomerGuideVideoCard.resolveAssetForLocation(
+                      savedAddress: _savedAddress,
+                      latitude: _userPosition?.latitude,
+                      longitude: _userPosition?.longitude,
+                    ),
                   ),
                   const SizedBox(height: 20),
 

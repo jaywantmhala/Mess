@@ -16,6 +16,7 @@
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/fcm.php';
+require_once __DIR__ . '/../helpers/notification_retention_helper.php';
 if (file_exists(__DIR__ . '/../helpers/ably.php')) {
     require_once __DIR__ . '/../helpers/ably.php';
 }
@@ -234,6 +235,7 @@ function dispatchReminderSlot(PDO $pdo, string $slotKey, array $slotConfig, stri
 try {
     $pdo = getDBConnection();
     ensureDailyReminderSchema($pdo);
+    $purgedCounts = purgeExpiredNotifications($pdo);
 
     $todayIst = date('Y-m-d');
     $nowHour = (int)date('G');
@@ -277,10 +279,11 @@ try {
     }
 
     $payload = [
-        'status'   => true,
-        'ist_date' => $todayIst,
-        'ist_time' => date('H:i:s'),
-        'results'  => $results,
+        'status'        => true,
+        'ist_date'      => $todayIst,
+        'ist_time'      => date('H:i:s'),
+        'purged_older'  => $purgedCounts,
+        'results'       => $results,
     ];
 
     echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

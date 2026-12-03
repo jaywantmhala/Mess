@@ -638,7 +638,7 @@ class WebSocketService {
       final token = await DriverAuthService.instance.getSavedToken();
       if (token == null || token.isEmpty) return;
 
-      final url = Uri.parse('$kBaseUrl/../driver/location');
+      final url = Uri.parse('$kApiHost/driver/location');
       await http.post(
         url,
         headers: {

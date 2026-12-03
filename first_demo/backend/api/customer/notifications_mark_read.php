@@ -9,6 +9,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/notification_retention_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -40,10 +41,20 @@ $pdo = getDBConnection();
 
 try {
     if ($markAll) {
-        // Fetch all active notifications for this customer and mark them read
-        $adminIds = $pdo->query("SELECT id FROM admin_notifications WHERE target IN ('customers', 'all')")->fetchAll(PDO::FETCH_COLUMN);
-        $userRows = $pdo->query("SELECT id FROM user_notifications WHERE user_type IN ('customer', 'all') AND (user_id = $customerId OR user_id IS NULL)")->fetchAll(PDO::FETCH_COLUMN);
-        $orderRows = $pdo->query("SELECT order_id, status FROM orders WHERE customer_id = $customerId ORDER BY order_id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+        $minCreatedAt = getNotificationMinCreatedAt($pdo, 'customers', $customerId);
+
+        // Fetch active notifications visible to this customer and mark them read
+        $aStmt = $pdo->prepare("SELECT id FROM admin_notifications WHERE target IN ('customers', 'all') AND created_at >= ?");
+        $aStmt->execute([$minCreatedAt]);
+        $adminIds = $aStmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $uStmt = $pdo->prepare("SELECT id FROM user_notifications WHERE user_type IN ('customer', 'all') AND (user_id = ? OR user_id IS NULL) AND created_at >= ?");
+        $uStmt->execute([$customerId, $minCreatedAt]);
+        $userRows = $uStmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $oStmt = $pdo->prepare("SELECT order_id, status FROM orders WHERE customer_id = ? AND COALESCE(updated_at, created_at) >= ? ORDER BY order_id DESC LIMIT 30");
+        $oStmt->execute([$customerId, $minCreatedAt]);
+        $orderRows = $oStmt->fetchAll(PDO::FETCH_ASSOC);
 
         $stmt = $pdo->prepare("
             INSERT IGNORE INTO user_notification_reads (user_type, user_id, notification_id, notification_type, read_at)

@@ -4,6 +4,7 @@ import 'services/auth_service.dart';
 import 'services/driver_auth_service.dart';
 import 'services/fcm_service.dart';
 import 'services/app_update_service.dart';
+import 'services/driver_background_tracking_service.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/driver_home_shell.dart';
@@ -18,6 +19,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppUpdateService.instance.initialize(navigatorKey: navigatorKey);
   await FcmService.instance.initialize();
+  await DriverBackgroundTrackingService.instance.initialize();
 
   // System UI styling
   SystemChrome.setSystemUIOverlayStyle(
@@ -46,6 +48,7 @@ void main() async {
     final navState = navigatorKey.currentState;
     final ctx = navigatorKey.currentContext;
     await AuthService.instance.logout();
+    await DriverBackgroundTrackingService.instance.stopTracking();
     await DriverAuthService.instance.logout();
     if (ctx != null) {
       ScaffoldMessenger.of(ctx).showSnackBar(

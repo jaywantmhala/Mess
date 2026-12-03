@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/driver.dart';
 import 'fcm_service.dart';
+import 'driver_background_tracking_service.dart';
 import '../utils/app_config.dart';
 
 final String _baseUrl = '$kApiHost/driver';
@@ -26,6 +27,20 @@ class DriverAuthResult {
     required this.message,
     this.token,
     this.driver,
+  });
+}
+
+class DriverStatusUpdateResult {
+  final bool success;
+  final String message;
+  final String? meterPhotoUrl;
+  final String? selfiePhotoUrl;
+
+  const DriverStatusUpdateResult({
+    required this.success,
+    required this.message,
+    this.meterPhotoUrl,
+    this.selfiePhotoUrl,
   });
 }
 
@@ -165,26 +180,52 @@ class DriverAuthService {
     }
   }
 
-  Future<bool> updateStatus({required bool isOnline, double? latitude, double? longitude}) async {
+  Future<DriverStatusUpdateResult> updateStatus({
+    required bool isOnline,
+    String? meterPhotoPath,
+    String? selfiePhotoPath,
+    String? odometerReading,
+    double? latitude,
+    double? longitude,
+  }) async {
     try {
       final token = await getSavedToken();
-      if (token == null) return false;
+      if (token == null) {
+        return const DriverStatusUpdateResult(
+          success: false,
+          message: 'Please log in again.',
+        );
+      }
 
-      final response = await http.post(
-        Uri.parse('$_baseUrl/status'),
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'is_online': isOnline ? 1 : 0,
-          ...?latitude != null ? {'latitude': latitude} : null,
-          ...?longitude != null ? {'longitude': longitude} : null,
-        }),
-      ).timeout(_timeout);
+      final request = http.MultipartRequest('POST', Uri.parse('$_baseUrl/status'));
+      request.headers['Authorization'] = 'Bearer $token';
+      request.fields['is_online'] = isOnline ? '1' : '0';
 
-      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (latitude != null && longitude != null) {
+        request.fields['latitude'] = latitude.toString();
+        request.fields['longitude'] = longitude.toString();
+      }
+      if (odometerReading != null && odometerReading.trim().isNotEmpty) {
+        request.fields['odometer_reading'] = odometerReading.trim();
+      }
+      if (meterPhotoPath != null && meterPhotoPath.isNotEmpty) {
+        request.files.add(
+          await http.MultipartFile.fromPath('meter_photo', meterPhotoPath),
+        );
+      }
+      if (selfiePhotoPath != null && selfiePhotoPath.isNotEmpty) {
+        request.files.add(
+          await http.MultipartFile.fromPath('selfie_photo', selfiePhotoPath),
+        );
+      }
+
+      final streamed = await request.send().timeout(const Duration(seconds: 30));
+      final rawResp = await streamed.stream.bytesToString();
+      final body = jsonDecode(rawResp) as Map<String, dynamic>;
       final success = body['success'] == true;
+      final data = body['data'] is Map<String, dynamic>
+          ? body['data'] as Map<String, dynamic>
+          : const <String, dynamic>{};
 
       if (success) {
         final saved = await getSavedDriver();
@@ -205,13 +246,29 @@ class DriverAuthService {
           await prefs.setString(_kDriver, jsonEncode(updated.toJson()));
         }
       }
-      return success;
-    } catch (_) {
-      return false;
+
+      return DriverStatusUpdateResult(
+        success: success,
+        message: body['message'] as String? ??
+            (success ? 'Status updated.' : 'Could not update status.'),
+        meterPhotoUrl: data['meter_photo_url']?.toString(),
+        selfiePhotoUrl: data['selfie_photo_url']?.toString(),
+      );
+    } on SocketException {
+      return const DriverStatusUpdateResult(
+        success: false,
+        message: 'Network error. Check your internet connection.',
+      );
+    } catch (e) {
+      return DriverStatusUpdateResult(
+        success: false,
+        message: 'Error updating status: $e',
+      );
     }
   }
 
   Future<void> logout() async {
+    await DriverBackgroundTrackingService.instance.stopTracking();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kToken);
     await prefs.remove(_kDriver);

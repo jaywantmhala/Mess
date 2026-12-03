@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/driver_duty_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -24,8 +25,11 @@ if (!$payload || !isset($payload['sub']) || ($payload['role'] ?? '') !== 'driver
 }
 
 $pdo  = getDBConnection();
+ensureDriverDutySchema($pdo);
 $stmt = $pdo->prepare("
-    SELECT id, full_name, email, vehicle_number, phone_number, is_online, latitude, longitude, created_at, updated_at
+    SELECT id, full_name, email, vehicle_number, phone_number, is_online, latitude, longitude,
+           last_meter_photo_url, last_selfie_photo_url, last_duty_action, last_duty_at,
+           created_at, updated_at
     FROM drivers WHERE id = :id LIMIT 1
 ");
 $stmt->execute([':id' => (int) $payload['sub']]);

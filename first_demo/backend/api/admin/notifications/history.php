@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/notification_retention_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -54,9 +55,12 @@ try {
         $pdo->exec("ALTER TABLE `admin_notifications` ADD COLUMN `taluka` VARCHAR(100) DEFAULT NULL");
     } catch (Exception $e) {}
 
+    purgeExpiredNotificationsThrottled($pdo);
+
     $stmt = $pdo->query("
         SELECT id, title, body, target, state, district, taluka, target_count, click_action, image_url, created_at
         FROM admin_notifications
+        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
         ORDER BY id DESC
         LIMIT 50
     ");

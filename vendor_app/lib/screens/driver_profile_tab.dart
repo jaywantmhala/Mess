@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../models/driver.dart';
 import '../services/driver_auth_service.dart';
+import '../services/driver_background_tracking_service.dart';
+import '../widgets/driver_duty_verification_sheet.dart';
 import '../services/driver_order_service.dart';
 import 'login_screen.dart';
 
@@ -82,7 +84,35 @@ class _DriverProfileTabState extends State<DriverProfileTab> {
     );
 
     if (confirm == true) {
-      await DriverAuthService.instance.updateStatus(isOnline: false);
+      final savedDriver = await DriverAuthService.instance.getSavedDriver();
+      if (savedDriver != null && savedDriver.isOnline) {
+        if (!mounted) return;
+        final verification = await DriverDutyVerificationSheet.show(
+          context,
+          goingOnline: false,
+        );
+        if (verification == null || !mounted) return;
+
+        final offRes = await DriverAuthService.instance.updateStatus(
+          isOnline: false,
+          meterPhotoPath: verification.meterPhotoPath,
+          selfiePhotoPath: verification.selfiePhotoPath,
+          odometerReading: verification.odometerReading,
+        );
+        if (!mounted) return;
+        if (!offRes.success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(offRes.message),
+              backgroundColor: Colors.red.shade600,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+      }
+
+      await DriverBackgroundTrackingService.instance.stopTracking();
       await DriverAuthService.instance.logout();
       if (!mounted) return;
 

@@ -11,6 +11,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/notification_retention_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -33,6 +34,9 @@ $customerId = ($payload && isset($payload['sub'])) ? (int)$payload['sub'] : null
 $pdo = getDBConnection();
 
 try {
+    purgeExpiredNotificationsThrottled($pdo);
+    $minCreatedAt = getNotificationMinCreatedAt($pdo, 'customers', (int)($customerId ?? 0));
+
     $notifications = [];
     $customerState = '';
     $customerDistrict = '';
@@ -58,15 +62,17 @@ try {
         }
     }
 
-    // 1. Fetch Admin Broadcasts targeted to customers or all
+    // 1. Fetch Admin Broadcasts targeted to customers or all (only after signup & within 7 days)
     $adminSql = "
         SELECT id, title, body, target, state, district, taluka, click_action, image_url, created_at
         FROM admin_notifications
         WHERE target IN ('customers', 'all')
+          AND created_at >= :min_created_at
         ORDER BY id DESC
         LIMIT 40
     ";
-    $adminStmt = $pdo->query($adminSql);
+    $adminStmt = $pdo->prepare($adminSql);
+    $adminStmt->execute([':min_created_at' => $minCreatedAt]);
     $adminRows = $adminStmt->fetchAll(PDO::FETCH_ASSOC);
 
     // Fetch read notification IDs for this customer
@@ -113,12 +119,17 @@ try {
         $userSql = "
             SELECT id, title, body, type, image_url, data, is_read, created_at
             FROM user_notifications
-            WHERE user_type IN ('customer', 'all') AND (user_id = :cid OR user_id IS NULL)
+            WHERE user_type IN ('customer', 'all')
+              AND (user_id = :cid OR user_id IS NULL)
+              AND created_at >= :min_created_at
             ORDER BY id DESC
             LIMIT 40
         ";
         $uStmt = $pdo->prepare($userSql);
-        $uStmt->execute([':cid' => $customerId]);
+        $uStmt->execute([
+            ':cid'            => $customerId,
+            ':min_created_at' => $minCreatedAt,
+        ]);
         $uRows = $uStmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($uRows as $row) {
@@ -141,17 +152,21 @@ try {
             ];
         }
 
-        // 3. Synthesize Recent Order Status Notifications
+        // 3. Synthesize Recent Order Status Notifications (within 7-day retention)
         $orderSql = "
             SELECT o.order_id, o.status, o.grand_total, o.created_at, o.updated_at, h.hotel_name
             FROM orders o
             LEFT JOIN hotels h ON h.id = o.hotel_id
             WHERE o.customer_id = :cid
+              AND COALESCE(o.updated_at, o.created_at) >= :min_created_at
             ORDER BY o.order_id DESC
             LIMIT 15
         ";
         $oStmt = $pdo->prepare($orderSql);
-        $oStmt->execute([':cid' => $customerId]);
+        $oStmt->execute([
+            ':cid'            => $customerId,
+            ':min_created_at' => $minCreatedAt,
+        ]);
         $orderRows = $oStmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($orderRows as $o) {

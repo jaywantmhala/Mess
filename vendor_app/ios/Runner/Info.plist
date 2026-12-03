@@ -66,6 +66,16 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>We need camera access so drivers can capture their vehicle meter photo and selfie when going online or offline.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>We need your location while online so nearby delivery orders and customers can track deliveries.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>We track your live location in the background while you are Online on duty so deliveries and dispatch work even when your screen is off or maps is open.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>We need permission to save the QR code to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

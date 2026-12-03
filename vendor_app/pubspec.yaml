@@ -51,6 +51,7 @@ dependencies:
   gal: ^2.3.3
   in_app_update: ^5.0.0
   video_player: ^2.11.1
+  flutter_background_service: ^5.1.0
 
 dev_dependencies:
   flutter_test:

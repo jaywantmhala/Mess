@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../models/driver.dart';
 import '../services/driver_auth_service.dart';
+import '../services/driver_background_tracking_service.dart';
+import '../widgets/driver_duty_verification_sheet.dart';
 import '../services/driver_order_service.dart';
 import '../services/websocket_service.dart';
 
@@ -108,6 +110,11 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
       }
       _manageOnlineLocationTimer();
       _fetchActiveOrders();
+      if (driver.isOnline) {
+        DriverBackgroundTrackingService.instance.startTracking();
+      } else {
+        DriverBackgroundTrackingService.instance.stopTracking();
+      }
     } else {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -150,35 +157,62 @@ class _DriverDashboardTabState extends State<DriverDashboardTab> {
       final double lng = activeOrder.hotelLng + (activeOrder.customerLng - activeOrder.hotelLng) * _simulatedProgress;
 
       WebSocketService.instance.sendLocationUpdate(lat, lng);
-
-      await DriverAuthService.instance.updateStatus(
-        isOnline: true,
-        latitude: lat,
-        longitude: lng,
-      );
     });
   }
 
   Future<void> _toggleOnlineStatus(bool online) async {
-    setState(() => _isLoading = true);
-    Position? pos;
     if (online) {
-      pos = await _captureCurrentPosition();
+      final locationReady =
+          await DriverBackgroundTrackingService.instance.ensureLocationReady(
+        context,
+      );
+      if (!locationReady || !mounted) return;
     }
-    final success = await DriverAuthService.instance.updateStatus(
+
+    final verification = await DriverDutyVerificationSheet.show(
+      context,
+      goingOnline: online,
+    );
+    if (verification == null || !mounted) return;
+
+    setState(() => _isLoading = true);
+    final pos = await _captureCurrentPosition();
+    final res = await DriverAuthService.instance.updateStatus(
       isOnline: online,
+      meterPhotoPath: verification.meterPhotoPath,
+      selfiePhotoPath: verification.selfiePhotoPath,
+      odometerReading: verification.odometerReading,
       latitude: pos?.latitude,
       longitude: pos?.longitude,
     );
     if (!mounted) return;
     setState(() {
       _isLoading = false;
-      if (success) {
+      if (res.success) {
         _isOnline = online;
       }
     });
-    _manageOnlineLocationTimer();
-    _manageGpsBroadcast();
+
+    if (res.success) {
+      if (online) {
+        await DriverBackgroundTrackingService.instance.startTracking();
+      } else {
+        await DriverBackgroundTrackingService.instance.stopTracking();
+      }
+      _manageOnlineLocationTimer();
+      _manageGpsBroadcast();
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          backgroundColor:
+              res.success ? const Color(0xFF10B981) : Colors.red.shade600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override

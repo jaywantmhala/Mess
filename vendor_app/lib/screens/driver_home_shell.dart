@@ -10,6 +10,7 @@ import '../services/websocket_service.dart';
 import '../services/driver_order_service.dart';
 import '../services/driver_auth_service.dart';
 import '../services/fcm_service.dart';
+import '../services/driver_background_tracking_service.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 class DriverHomeShell extends StatefulWidget {
@@ -78,6 +79,7 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
     // Connect WebSocket and listen for notifications
     WebSocketService.instance.connect(role: 'driver');
     FcmService.instance.registerToken('driver');
+    DriverBackgroundTrackingService.instance.syncWithSavedDriverState();
     _startWSListener();
     _subscribeDriverChannelOnLoad();
   }

@@ -2,18 +2,88 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import '../models/address_data.dart';
 
-/// Displays `assets/videos/customer.mp4` on the customer home screen in its
-/// natural 9:16 portrait aspect ratio with dedicated header and control bars
+/// Displays `assets/videos/customer.mp4` on the customer home screen (or
+/// `assets/videos/pune_customer.mp4` when the customer is in Pune city) in its
+/// natural aspect ratio with dedicated header and control bars
 /// placed outside the video frame so nothing overlaps the video or surrounding UI.
 class CustomerGuideVideoCard extends StatefulWidget {
+  static const String defaultVideoAsset = 'assets/videos/customer.mp4';
+  static const String puneVideoAsset = 'assets/videos/pune_customer.mp4';
+
+  static final RegExp _puneNamePattern = RegExp(r'\bpune\b', caseSensitive: false);
+  static final RegExp _punePincodePattern = RegExp(r'^411\d{3}$');
+
+  /// Returns true when the customer's resolved location is inside Pune city.
+  static bool isPuneCity({
+    AddressData? savedAddress,
+    double? latitude,
+    double? longitude,
+  }) {
+    if (savedAddress != null) {
+      final locationFields = [
+        savedAddress.city,
+        savedAddress.district,
+        savedAddress.taluka,
+        savedAddress.area,
+        savedAddress.fullAddress,
+      ];
+      if (locationFields.any((field) => _puneNamePattern.hasMatch(field))) {
+        return true;
+      }
+      if (_punePincodePattern.hasMatch(savedAddress.pincode.trim())) {
+        return true;
+      }
+
+      // If an explicit non-Pune address/city is selected, keep the default video.
+      final hasExplicitAddressText = savedAddress.city.trim().isNotEmpty ||
+          savedAddress.district.trim().isNotEmpty ||
+          savedAddress.fullAddress.trim().isNotEmpty;
+      if (hasExplicitAddressText) {
+        return false;
+      }
+
+      if (savedAddress.latitude != 0.0 || savedAddress.longitude != 0.0) {
+        return _isInsidePuneBounds(savedAddress.latitude, savedAddress.longitude);
+      }
+    }
+
+    if (latitude != null &&
+        longitude != null &&
+        (latitude != 0.0 || longitude != 0.0)) {
+      return _isInsidePuneBounds(latitude, longitude);
+    }
+
+    return false;
+  }
+
+  static bool _isInsidePuneBounds(double lat, double lng) {
+    return lat >= 18.40 && lat <= 18.70 && lng >= 73.70 && lng <= 74.02;
+  }
+
+  /// Resolves the home guide video asset based on the customer's city/GPS.
+  static String resolveAssetForLocation({
+    AddressData? savedAddress,
+    double? latitude,
+    double? longitude,
+  }) {
+    return isPuneCity(
+      savedAddress: savedAddress,
+      latitude: latitude,
+      longitude: longitude,
+    )
+        ? puneVideoAsset
+        : defaultVideoAsset;
+  }
+
   final ValueListenable<bool>? isActiveListenable;
   final String assetPath;
 
   const CustomerGuideVideoCard({
     super.key,
     this.isActiveListenable,
-    this.assetPath = 'assets/videos/customer.mp4',
+    this.assetPath = defaultVideoAsset,
   });
 
   @override

@@ -9,6 +9,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/notification_retention_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -40,9 +41,14 @@ $pdo = getDBConnection();
 
 try {
     if ($markAll) {
-        $adminIds = $pdo->query("SELECT id FROM admin_notifications WHERE LOWER(target) IN ('vendors', 'vendor', 'all')")->fetchAll(PDO::FETCH_COLUMN);
-        $uStmt = $pdo->prepare("SELECT id FROM user_notifications WHERE LOWER(user_type) IN ('vendor', 'vendors', 'all') AND (user_id = ? OR user_id IS NULL)");
-        $uStmt->execute([$vendorId]);
+        $minCreatedAt = getNotificationMinCreatedAt($pdo, 'vendors', $vendorId);
+
+        $aStmt = $pdo->prepare("SELECT id FROM admin_notifications WHERE LOWER(target) IN ('vendors', 'vendor', 'all') AND created_at >= ?");
+        $aStmt->execute([$minCreatedAt]);
+        $adminIds = $aStmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $uStmt = $pdo->prepare("SELECT id FROM user_notifications WHERE LOWER(user_type) IN ('vendor', 'vendors', 'all') AND (user_id = ? OR user_id IS NULL) AND created_at >= ?");
+        $uStmt->execute([$vendorId, $minCreatedAt]);
         $userRows = $uStmt->fetchAll(PDO::FETCH_COLUMN);
 
         $stmt = $pdo->prepare("
@@ -63,7 +69,9 @@ try {
         $hotelIds = $hStmt->fetchAll(PDO::FETCH_COLUMN);
         if (!empty($hotelIds)) {
             $inClause = implode(',', array_map('intval', $hotelIds));
-            $orderRows = $pdo->query("SELECT order_id, status FROM orders WHERE hotel_id IN ($inClause) ORDER BY order_id DESC LIMIT 40")->fetchAll(PDO::FETCH_ASSOC);
+            $oStmt = $pdo->prepare("SELECT order_id, status FROM orders WHERE hotel_id IN ($inClause) AND COALESCE(updated_at, created_at) >= ? ORDER BY order_id DESC LIMIT 40");
+            $oStmt->execute([$minCreatedAt]);
+            $orderRows = $oStmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($orderRows as $o) {
                 $pdo->prepare("
                     INSERT IGNORE INTO user_notification_reads (user_type, user_id, notification_id, notification_type, read_at)

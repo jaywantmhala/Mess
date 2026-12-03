@@ -269,34 +269,39 @@ class DriverDispatchHelper {
                 $pdo->commit();
                 $exhaustedJob = $order;
             } else {
-                $insertStmt = $pdo->prepare("
+                $timeoutSec = self::REQUEST_TIMEOUT_SECONDS;
+                $insertFirstStmt = $pdo->prepare("
                     INSERT INTO driver_dispatch_requests
                         (order_id, hotel_id, vendor_id, driver_id, distance_km, sort_order, status, offered_at, expires_at, created_at)
                     VALUES
-                        (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                        (?, ?, ?, ?, ?, ?, 'pending', NOW(), DATE_ADD(NOW(), INTERVAL {$timeoutSec} SECOND), NOW())
+                ");
+                $insertQueuedStmt = $pdo->prepare("
+                    INSERT INTO driver_dispatch_requests
+                        (order_id, hotel_id, vendor_id, driver_id, distance_km, sort_order, status, offered_at, expires_at, created_at)
+                    VALUES
+                        (?, ?, ?, ?, ?, ?, 'queued', NULL, NULL, NOW())
                 ");
 
                 $firstRequestId = 0;
                 $firstCandidate = null;
-                $expiresSql = date('Y-m-d H:i:s', time() + self::REQUEST_TIMEOUT_SECONDS);
-                $nowSql = date('Y-m-d H:i:s');
 
                 foreach ($candidates as $idx => $cand) {
                     $isFirst = ($idx === 0);
-                    $insertStmt->execute([
+                    $params = [
                         $orderId,
                         (int)$order['hotel_id'],
                         $vendorId,
                         (int)$cand['driver_id'],
                         (float)$cand['distance_km'],
                         $idx + 1,
-                        $isFirst ? 'pending' : 'queued',
-                        $isFirst ? $nowSql : null,
-                        $isFirst ? $expiresSql : null,
-                    ]);
+                    ];
                     if ($isFirst) {
+                        $insertFirstStmt->execute($params);
                         $firstRequestId = (int)$pdo->lastInsertId();
                         $firstCandidate = $cand;
+                    } else {
+                        $insertQueuedStmt->execute($params);
                     }
                 }
 
@@ -494,8 +499,7 @@ class DriverDispatchHelper {
                 }
             }
 
-            $nowSql = date('Y-m-d H:i:s');
-            $expiresSql = date('Y-m-d H:i:s', time() + self::REQUEST_TIMEOUT_SECONDS);
+            $timeoutSec = self::REQUEST_TIMEOUT_SECONDS;
 
             if ($chosenRow !== null) {
                 // Recompute current distance based on latest driver GPS
@@ -510,9 +514,9 @@ class DriverDispatchHelper {
 
                 $pdo->prepare("
                     UPDATE driver_dispatch_requests
-                    SET status = 'pending', distance_km = ?, offered_at = ?, expires_at = ?
+                    SET status = 'pending', distance_km = ?, offered_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL {$timeoutSec} SECOND)
                     WHERE id = ?
-                ")->execute([$freshDist, $nowSql, $expiresSql, (int)$chosenRow['id']]);
+                ")->execute([$freshDist, (int)$chosenRow['id']]);
 
                 $countStmt = $pdo->prepare("
                     SELECT COUNT(*) AS total_cnt,
@@ -566,7 +570,7 @@ class DriverDispatchHelper {
                     $insStmt = $pdo->prepare("
                         INSERT INTO driver_dispatch_requests
                             (order_id, hotel_id, vendor_id, driver_id, distance_km, sort_order, status, offered_at, expires_at, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, NOW())
+                        VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW(), DATE_ADD(NOW(), INTERVAL {$timeoutSec} SECOND), NOW())
                     ");
                     $insStmt->execute([
                         $orderId,
@@ -575,8 +579,6 @@ class DriverDispatchHelper {
                         (int)$cand['driver_id'],
                         (float)$cand['distance_km'],
                         $nextSort,
-                        $nowSql,
-                        $expiresSql,
                     ]);
                     $newReqId = (int)$pdo->lastInsertId();
 
@@ -1082,6 +1084,14 @@ class DriverDispatchHelper {
             $drvChannel = AblyHelper::getDriverChannel($driverId);
             AblyHelper::publish('DRIVER_ORDER_REQUEST', $payload, $drvChannel);
             AblyHelper::publish('DRIVER_ORDER_REQUEST', $payload, "driver_{$driverId}");
+
+            // Also publish ORDER_ASSIGNED for backward compatibility with older installed driver APKs
+            $compatPayload = array_merge($payload, [
+                'status'            => 'assigned',
+                'is_dispatch_offer' => true,
+            ]);
+            AblyHelper::publish('ORDER_ASSIGNED', $compatPayload, $drvChannel);
+            AblyHelper::publish('ORDER_ASSIGNED', $compatPayload, "driver_{$driverId}");
 
             AblyHelper::publish('DISPATCH_STATUS_UPDATED', [
                 'order_id'           => $orderId,

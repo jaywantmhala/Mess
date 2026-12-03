@@ -728,9 +728,11 @@ class DriverHomeShellState extends State<DriverHomeShell> with TickerProviderSta
 
   void _showAssignmentNotification(dynamic orderData) {
     if (!mounted) return;
-    _dismissAssignmentOverlay();
-
     final orderId = int.tryParse((orderData['order_id'] ?? 0).toString()) ?? 0;
+    if (_assignmentOverlay != null && orderId > 0 && _activeOfferOrderId == orderId) {
+      return;
+    }
+    _dismissAssignmentOverlay();
     final hotelName = (orderData['hotel_name'] ?? 'Restaurant').toString();
     final pickupAddress = (orderData['pickup_address'] ?? orderData['hotel_address'] ?? '').toString();
     final distanceKm = double.tryParse((orderData['distance_km'] ?? orderData['pickup_distance'] ?? 0).toString()) ?? 0.0;

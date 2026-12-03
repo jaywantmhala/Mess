@@ -209,6 +209,8 @@ class WebSocketService {
     debugPrint('ABLY SUBSCRIBE $ch1');
     await subscribeToChannel(ch1);
     await subscribeToChannel(ch2);
+    // Keep lightweight 3s foreground poll active for drivers so dispatch offers never miss even if Ably sleeps
+    _startFallbackPolling(interval: const Duration(seconds: 3));
   }
 
   Future<void> subscribeToHotels(List<int> hotelIds) async {
@@ -262,11 +264,11 @@ class WebSocketService {
     }
   }
 
-  void _startFallbackPolling() {
+  void _startFallbackPolling({Duration interval = const Duration(seconds: 1)}) {
     if (_pollingTimer != null && _pollingTimer!.isActive) return;
-    debugPrint('⚡ [Ably Service] Instant Real-time Poller Activated (1s interval)...');
+    debugPrint('⚡ [Ably Service] Instant Real-time Poller Activated (${interval.inSeconds}s interval)...');
 
-    _pollingTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+    _pollingTimer = Timer.periodic(interval, (_) async {
       try {
         if (currentRole == 'driver') {
           if (cachedDriverId <= 0) return;
@@ -440,8 +442,10 @@ class WebSocketService {
       // Deduplicate incoming offer/alert events (never block status/cancel/dispatch updates)
       final orderIdStr = eventData is Map ? (eventData['order_id'] ?? eventData['id'] ?? '') : '';
       final orderId = int.tryParse(orderIdStr.toString()) ?? 0;
-      if (event == 'DRIVER_ORDER_REQUEST' || event == 'driver_order_request') {
-        final reqId = eventData is Map ? (int.tryParse((eventData['request_id'] ?? '0').toString()) ?? 0) : 0;
+      final reqId = eventData is Map ? (int.tryParse((eventData['request_id'] ?? '0').toString()) ?? 0) : 0;
+      if (event == 'DRIVER_ORDER_REQUEST' ||
+          event == 'driver_order_request' ||
+          ((event == 'order_assigned' || event == 'ORDER_ASSIGNED') && reqId > 0)) {
         final offerKey = '${orderId}_$reqId';
         if (orderId > 0 && isDispatchOfferProcessed(offerKey)) {
           debugPrint('⛔ [Ably Service] Suppressing duplicate offer event $offerKey');

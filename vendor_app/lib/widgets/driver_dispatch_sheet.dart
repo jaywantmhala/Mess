@@ -8,11 +8,15 @@ import '../theme/app_theme.dart';
 class DriverDispatchSheet extends StatefulWidget {
   final int orderId;
   final VoidCallback onAssigned;
+  final DriverDispatchSnapshot? initialSnapshot;
+  final List<DriverOnline>? initialDrivers;
 
   const DriverDispatchSheet({
     super.key,
     required this.orderId,
     required this.onAssigned,
+    this.initialSnapshot,
+    this.initialDrivers,
   });
 
   @override
@@ -35,6 +39,17 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialSnapshot != null) {
+      _snapshot = widget.initialSnapshot;
+      _countdown = widget.initialSnapshot!.expiresInSeconds;
+      _isStarting = false;
+      _showManualList = widget.initialSnapshot!.dispatchStatus == 'exhausted' ||
+          widget.initialSnapshot!.dispatchStatus == 'error';
+      if (widget.initialDrivers != null) {
+        _manualDrivers = widget.initialDrivers!;
+      }
+      return;
+    }
     _startOrResumeDispatch(forceRestart: false);
     _listenWebSocket();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -149,9 +164,11 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
+    return SizedBox(
+      width: double.maxFinite,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -220,6 +237,7 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
             ],
           ],
         ],
+      ),
       ),
     );
   }
@@ -426,79 +444,93 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
         ),
       );
     }
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 240),
-      child: SingleChildScrollView(
-        child: Column(
-          children: _manualDrivers.map((d) {
-            final isAssigning = _assigningDriverId == d.id;
-            final bool isBusy = d.activeOrderCount >= 1 || !d.isOnline;
-            final distLabel = d.distanceKm != null
-                ? ' • ${d.distanceKm!.toStringAsFixed(1)} km'
-                : '';
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: isBusy ? Colors.grey.shade100 : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          d.fullName,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5,
-                            color: AppColors.ink,
+    return SizedBox(
+      width: double.infinity,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 240),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _manualDrivers.map((d) {
+              final isAssigning = _assigningDriverId == d.id;
+              final bool isBusy = d.activeOrderCount >= 1 || !d.isOnline;
+              final distLabel = d.distanceKm != null
+                  ? ' • ${d.distanceKm!.toStringAsFixed(1)} km'
+                  : '';
+              return Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: isBusy ? Colors.grey.shade100 : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.fullName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: AppColors.ink,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '${d.vehicleNumber}$distLabel',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                        ),
-                        Text(
-                          !d.isOnline
-                              ? 'Offline'
-                              : (d.activeOrderCount >= 1 ? 'Busy (active order)' : 'Online & Available'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isBusy ? AppColors.error : AppColors.success,
+                          Text(
+                            '${d.vehicleNumber}$distLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                           ),
-                        ),
-                      ],
+                          Text(
+                            !d.isOnline
+                                ? 'Offline'
+                                : (d.activeOrderCount >= 1 ? 'Busy (active order)' : 'Online & Available'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isBusy ? AppColors.error : AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isBusy ? Colors.grey.shade400 : AppColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    const SizedBox(width: 10),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isBusy ? Colors.grey.shade400 : AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(76, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                      onPressed: (isAssigning || isBusy) ? null : () => _assignDriverManually(d.id),
+                      child: isAssigning
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          : Text(
+                              !d.isOnline ? 'Offline' : (d.activeOrderCount >= 1 ? 'Busy' : 'Assign'),
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                            ),
                     ),
-                    onPressed: (isAssigning || isBusy) ? null : () => _assignDriverManually(d.id),
-                    child: isAssigning
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : Text(
-                            !d.isOnline ? 'Offline' : (d.activeOrderCount >= 1 ? 'Busy' : 'Assign'),
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                          ),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ),
     );

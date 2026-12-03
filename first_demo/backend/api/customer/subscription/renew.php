@@ -83,7 +83,7 @@ try {
     assertPlanPurchaseEligible($pdo, $customerId, $plan);
 
     $planPrice = (float)$plan['price'];
-    $duration = (int)$plan['duration'];
+    $duration = getEffectivePlanValidityDays($plan);
     $planTotalDeliveries = getEffectivePlanTotalDeliveries((int)$plan['total_deliveries']);
 
     // 3. Recharge wallet first (Plan amount is stored in user's wallet)

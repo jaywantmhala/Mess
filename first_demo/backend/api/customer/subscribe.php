@@ -102,7 +102,7 @@ try {
 
     $planName        = $plan['plan_name'];
     $planPrice       = (float)$plan['price'];
-    $planDuration    = (int)$plan['duration'];
+    $planDuration    = getEffectivePlanValidityDays($plan);
     $totalDeliveries = (int)$plan['total_deliveries'];
 
     assertPlanPurchaseEligible($pdo, $customerId, $plan);

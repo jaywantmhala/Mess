@@ -1929,7 +1929,7 @@ const SizedBox(height: 2),
 
 Text(
 
-plan.duration > 0 ? '${plan.duration} Days Validity' : (plan.description ?? 'Validity details'),
+plan.effectiveValidityDays > 0 ? '${plan.effectiveValidityDays} Days Validity' : (plan.description ?? 'Validity details'),
 
 style: const TextStyle(
 

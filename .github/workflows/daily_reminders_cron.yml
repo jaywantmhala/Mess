@@ -1,0 +1,29 @@
+name: Daily Meal & Menu Reminders
+
+on:
+  schedule:
+    # IST = UTC+05:30:
+    # 07:30 AM IST -> 02:00 UTC (Vendor Lunch Menu Reminder)
+    # 08:00 AM IST -> 02:30 UTC (Customer Lunch Order Reminder)
+    # 02:30 PM IST -> 09:00 UTC (Vendor Dinner Menu Reminder)
+    # 03:00 PM IST -> 09:30 UTC (Customer Dinner Order Reminder)
+    - cron: '0 2 * * *'
+    - cron: '30 2 * * *'
+    - cron: '0 9 * * *'
+    - cron: '30 9 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-reminders:
+    name: Trigger Daily Reminders Endpoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Daily Reminders Cron Endpoint
+        run: |
+          response=$(curl -sS -w "\nHTTP_STATUS:%{http_code}" -X POST https://hungrilyfoods.com/api/cron/daily-reminders)
+          echo "$response"
+          status=$(echo "$response" | awk -F: '/HTTP_STATUS/{print $2}')
+          if [ "$status" != "200" ]; then
+            echo "::error::Daily reminders endpoint returned HTTP $status"
+            exit 1
+          fi

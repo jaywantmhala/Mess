@@ -55,9 +55,9 @@ class _MealWindow {
 
 const _lunch = _MealWindow(
   type: _MealType.lunch,
-  fireHour: 12,
+  fireHour: 8,
   fireMinute: 0,
-  windowStartHour: 7,
+  windowStartHour: 5,
   windowStartMin: 0,
   windowEndHour: 14,
   windowEndMin: 0,
@@ -65,9 +65,9 @@ const _lunch = _MealWindow(
 
 const _dinner = _MealWindow(
   type: _MealType.dinner,
-  fireHour: 19,
+  fireHour: 15,
   fireMinute: 0,
-  windowStartHour: 16,
+  windowStartHour: 14,
   windowStartMin: 0,
   windowEndHour: 22,
   windowEndMin: 0,

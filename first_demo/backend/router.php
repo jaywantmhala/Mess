@@ -350,6 +350,8 @@ $routes = [
     // ── Cron Job ──────────────────────────────────────────────────────────
     'GET  /api/cron/verify_subscriptions'     => __DIR__ . '/cron/verify_subscriptions.php',
     'GET  /api/cron/process_daily_payouts'    => __DIR__ . '/cron/process_daily_payouts.php',
+    'GET  /api/cron/daily-reminders'          => __DIR__ . '/cron/daily_reminders.php',
+    'POST /api/cron/daily-reminders'          => __DIR__ . '/cron/daily_reminders.php',
 
     // ── Public Platform Stats ─────────────────────────────────────────────
     'GET  /api/public/stats'                  => __DIR__ . '/api/public/stats.php',

@@ -5,6 +5,8 @@ import 'package:vendor_app/screens/welcome_screen.dart';
 import 'package:vendor_app/services/driver_order_service.dart';
 import 'package:vendor_app/services/order_service.dart';
 import 'package:vendor_app/services/websocket_service.dart';
+import 'package:vendor_app/theme/app_theme.dart';
+import 'package:vendor_app/widgets/driver_dispatch_sheet.dart';
 
 void main() {
   group('Nearest-Driver Cascade Dispatch Models', () {
@@ -128,6 +130,56 @@ void main() {
       expect(find.text('Delivery Partner'), findsOneWidget);
       expect(find.text('Register Driver'), findsOneWidget);
       expect(find.text('Driver Login'), findsOneWidget);
+    });
+  });
+
+  group('DriverDispatchSheet Dialog Layout', () {
+    testWidgets('does not squeeze Row text when AppTheme ElevatedButtonTheme uses infinite width', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: Dialog(
+                insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: DriverDispatchSheet(
+                    orderId: 191,
+                    onAssigned: () {},
+                    initialSnapshot: DriverDispatchSnapshot(
+                      orderId: 191,
+                      dispatchStatus: 'exhausted',
+                      totalCandidates: 2,
+                    ),
+                    initialDrivers: [
+                      DriverOnline(
+                        id: 1,
+                        fullName: 'sushantbhawal',
+                        vehicleNumber: 'MH12AB1234',
+                        phoneNumber: '9876543210',
+                        activeOrderCount: 0,
+                        maxCapacity: 3,
+                        isOnline: true,
+                        distanceKm: 1.2,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Transfer Order #191'), findsOneWidget);
+      expect(find.text('sushantbhawal'), findsOneWidget);
+      expect(find.text('Assign'), findsOneWidget);
+
+      final nameBox = tester.getSize(find.text('sushantbhawal'));
+      expect(nameBox.width, greaterThan(80));
+      expect(nameBox.height, lessThan(30));
     });
   });
 }

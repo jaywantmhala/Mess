@@ -25,11 +25,18 @@ class SubscriptionPlan {
 
   bool get hasDiscount => originalTiffinCharge > tiffinCharge && originalTiffinCharge > 0;
   bool get isFifteenDayPlan =>
-      duration == 15 ||
+      totalDeliveries == 15 ||
       RegExp(r'\b15\s*-?\s*day', caseSensitive: false).hasMatch(planName);
-  bool get isShortTrialPlan => duration > 0
-      ? duration < 30
-      : RegExp(r'\b(2|7|15)\s*-?\s*day', caseSensitive: false).hasMatch(planName);
+  bool get isShortTrialPlan {
+    if (totalDeliveries > 0 && totalDeliveries < 30) {
+      return true;
+    }
+    if (duration > 0) {
+      return duration < 30;
+    }
+    return RegExp(r'\b(2|7|15)\s*-?\s*day', caseSensitive: false).hasMatch(planName);
+  }
+  int get effectiveValidityDays => isShortTrialPlan ? 15 : duration;
 
   const SubscriptionPlan({
     required this.id,

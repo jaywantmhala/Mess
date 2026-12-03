@@ -161,11 +161,56 @@ void main() {
       });
 
       expect(plan2.isShortTrialPlan, isTrue);
+      expect(plan2.effectiveValidityDays, 15);
+      expect(plan2.isFifteenDayPlan, isFalse);
       expect(plan2.isEligible, isFalse);
       expect(plan7.isShortTrialPlan, isTrue);
+      expect(plan7.effectiveValidityDays, 15);
+      expect(plan7.isFifteenDayPlan, isFalse);
       expect(plan7.isEligible, isFalse);
       expect(plan30.isShortTrialPlan, isFalse);
+      expect(plan30.effectiveValidityDays, 30);
       expect(plan30.isEligible, isTrue);
+    });
+
+    test('keeps 2-day and 7-day plans visible & valid for 15 days when duration is 15', () {
+      final plan2With15Validity = SubscriptionPlan.fromJson({
+        'id': 1,
+        'sub_area_id': 1,
+        'plan_name': '2 Days Plan',
+        'price': 99,
+        'duration': 15,
+        'total_deliveries': 2,
+        'meals_per_day': 1,
+        'meal_type': 'VEG',
+        'delivery_time_slot': 'LUNCH',
+        'discount': 0,
+        'delivery_charge': 0,
+        'is_active': 1,
+      });
+
+      final plan7With15Validity = SubscriptionPlan.fromJson({
+        'id': 2,
+        'sub_area_id': 1,
+        'plan_name': '7 Days Plan',
+        'price': 399,
+        'duration': 15,
+        'total_deliveries': 7,
+        'meals_per_day': 1,
+        'meal_type': 'VEG',
+        'delivery_time_slot': 'LUNCH',
+        'discount': 0,
+        'delivery_charge': 0,
+        'is_active': 1,
+      });
+
+      expect(plan2With15Validity.isFifteenDayPlan, isFalse);
+      expect(plan2With15Validity.isShortTrialPlan, isTrue);
+      expect(plan2With15Validity.effectiveValidityDays, 15);
+
+      expect(plan7With15Validity.isFifteenDayPlan, isFalse);
+      expect(plan7With15Validity.isShortTrialPlan, isTrue);
+      expect(plan7With15Validity.effectiveValidityDays, 15);
     });
 
     test('MonthlyPlanRestriction parses backend calendar-month lock payload', () {

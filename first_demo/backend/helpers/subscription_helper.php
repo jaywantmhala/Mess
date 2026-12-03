@@ -52,12 +52,14 @@ if (!function_exists('ensureComplementaryMealSchema')) {
 
 if (!function_exists('isExcludedSubscriptionPlan')) {
     /**
-     * Returns true if a plan is the discontinued 15-day plan.
+     * Returns true if a plan is the discontinued 15-day/15-meal plan.
+     * Note: 2-day and 7-day plans carry 15-day validity (`duration = 15`),
+     * so exclusion matches on 15 total deliveries or "15 Day(s)" plan name.
      */
     function isExcludedSubscriptionPlan(array $plan): bool
     {
-        $duration = (int)($plan['duration'] ?? 0);
-        if ($duration === 15) {
+        $totalDeliveries = (int)($plan['total_deliveries'] ?? 0);
+        if ($totalDeliveries === 15) {
             return true;
         }
         $name = (string)($plan['plan_name'] ?? '');
@@ -81,12 +83,31 @@ if (!function_exists('isShortTrialPlan')) {
      */
     function isShortTrialPlan(array $plan): bool
     {
+        $totalDeliveries = (int)($plan['total_deliveries'] ?? 0);
+        if ($totalDeliveries > 0 && $totalDeliveries < 30) {
+            return true;
+        }
         $duration = (int)($plan['duration'] ?? 0);
         if ($duration > 0) {
             return $duration < 30;
         }
         $name = (string)($plan['plan_name'] ?? '');
         return preg_match('/\b(2|7|15)\s*-?\s*day/i', $name) === 1;
+    }
+}
+
+if (!function_exists('getEffectivePlanValidityDays')) {
+    /**
+     * Returns effective validity days for a plan.
+     * Both 2-day and 7-day plans carry 15-day validity.
+     */
+    function getEffectivePlanValidityDays(array $plan): int
+    {
+        $duration = (int)($plan['duration'] ?? 0);
+        if (isShortTrialPlan($plan) && !isExcludedSubscriptionPlan($plan)) {
+            return 15;
+        }
+        return $duration > 0 ? $duration : 30;
     }
 }
 
@@ -200,9 +221,12 @@ if (!function_exists('enrichPlansWithComplementaryMetadata')) {
                 continue;
             }
             $baseDeliveries = (int)($plan['total_deliveries'] ?? 0);
+            $effectiveValidity = getEffectivePlanValidityDays($plan);
             $isShort = isShortTrialPlan($plan);
             $isEligible = !($monthlyOnlyRequired && $isShort);
 
+            $plan['duration'] = $effectiveValidity;
+            $plan['validity_days'] = $effectiveValidity;
             $plan['complementary_meals'] = 1;
             $plan['base_total_deliveries'] = $baseDeliveries;
             $plan['effective_total_deliveries'] = getEffectivePlanTotalDeliveries($baseDeliveries);

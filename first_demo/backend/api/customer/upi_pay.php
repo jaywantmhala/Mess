@@ -105,7 +105,7 @@ try {
         if (empty($plan['is_active'])) {
             throw new Exception("Selected subscription plan is deactivated.", 422);
         }
-        $duration        = (int)$plan['duration'];
+        $duration        = getEffectivePlanValidityDays($plan);
         $totalDeliveries = (int)$plan['total_deliveries'];
         $planName        = $plan['plan_name'];
         $planPrice       = (float)$plan['price'];

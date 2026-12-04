@@ -21,20 +21,23 @@ jobs:
   init-shorebird:
     name: Initialize shorebird.yaml for Customer & Vendor Apps
     runs-on: ubuntu-latest
-    env:
-      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           ref: main
 
-      - name: Validate SHOREBIRD_TOKEN
+      - name: Validate & Sanitize SHOREBIRD_TOKEN
+        env:
+          RAW_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         run: |
-          if [ -z "$SHOREBIRD_TOKEN" ]; then
-            echo "::error::SHOREBIRD_TOKEN secret is not set in GitHub repository secrets."
+          CLEAN_TOKEN=$(printf '%s' "$RAW_TOKEN" | tr -d '[:space:]')
+          if [ -z "$CLEAN_TOKEN" ]; then
+            echo "::error::SHOREBIRD_TOKEN secret is empty or not set."
             exit 1
           fi
+          echo "::add-mask::$CLEAN_TOKEN"
+          echo "SHOREBIRD_TOKEN=$CLEAN_TOKEN" >> "$GITHUB_ENV"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -42,6 +45,17 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Run flutter pub get (generates local.properties & package_config)
+        run: |
+          (cd first_demo && flutter pub get)
+          (cd vendor_app && flutter pub get)
 
       - name: Restore Customer & Vendor Signing Keystores
         env:
@@ -66,11 +80,6 @@ jobs:
         with:
           cache: true
 
-      - name: Check Shorebird Auth & Doctor
-        run: |
-          shorebird --version
-          shorebird doctor --verbose || true
-
       - name: Initialize Customer App (first_demo)
         working-directory: first_demo
         run: |
@@ -82,7 +91,7 @@ jobs:
             if [ -n "${{ github.event.inputs.org_id }}" ]; then
               ORG_FLAG="--org-id ${{ github.event.inputs.org_id }}"
             fi
-            shorebird init --display-name "Hungrily Customer" $ORG_FLAG --verbose < /dev/null
+            shorebird init --display-name "Hungrily Customer" $ORG_FLAG < /dev/null
             cat shorebird.yaml
           fi
 
@@ -97,9 +106,16 @@ jobs:
             if [ -n "${{ github.event.inputs.org_id }}" ]; then
               ORG_FLAG="--org-id ${{ github.event.inputs.org_id }}"
             fi
-            shorebird init --display-name "Hungrily Vendor" $ORG_FLAG --verbose < /dev/null
+            shorebird init --display-name "Hungrily Vendor" $ORG_FLAG < /dev/null
             cat shorebird.yaml
           fi
+
+      - name: Print Shorebird Diagnostic Log on Failure
+        if: failure()
+        run: |
+          echo "=== Shorebird Logs ==="
+          ls -la /home/runner/.config/shorebird/logs/ 2>/dev/null || true
+          tail -n 120 /home/runner/.config/shorebird/logs/*.log 2>/dev/null || true
 
       - name: Commit & Push Generated Shorebird Configs
         run: |

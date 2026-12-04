@@ -5,8 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'vendor_app/**'
-      - '.github/workflows/deploy_vendor.yml'
+      - 'vendor_app/android/**'
+      - 'vendor_app/ios/**'
+      - 'vendor_app/assets/**'
+      - 'vendor_app/pubspec.yaml'
+      - 'vendor_app/pubspec.lock'
+      - 'vendor_app/shorebird.yaml'
   workflow_dispatch:
     inputs:
       track:

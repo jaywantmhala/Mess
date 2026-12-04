@@ -5,9 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'first_demo/**'
-      - '!first_demo/backend/**'
-      - '.github/workflows/deploy_customer.yml'
+      - 'first_demo/android/**'
+      - 'first_demo/ios/**'
+      - 'first_demo/assets/**'
+      - 'first_demo/pubspec.yaml'
+      - 'first_demo/pubspec.lock'
+      - 'first_demo/shorebird.yaml'
   workflow_dispatch:
     inputs:
       track:

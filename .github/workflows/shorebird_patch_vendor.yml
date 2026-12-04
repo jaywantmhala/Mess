@@ -1,6 +1,11 @@
 name: Shorebird OTA Patch - Vendor App
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'vendor_app/lib/**'
   workflow_dispatch:
     inputs:
       release_version:
@@ -27,19 +32,35 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Validate Shorebird Configuration
+      - name: Evaluate Patch Eligibility
+        id: gate
         run: |
-          if [ -z "$SHOREBIRD_TOKEN" ]; then
-            echo "::error::SHOREBIRD_TOKEN secret is missing in GitHub repository secrets."
-            exit 1
+          if [ -z "$SHOREBIRD_TOKEN" ] || [ ! -f "vendor_app/shorebird.yaml" ]; then
+            echo "Shorebird token or shorebird.yaml missing; skipping."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          if [ ! -f "vendor_app/shorebird.yaml" ]; then
-            echo "::error::vendor_app/shorebird.yaml is missing. Run shorebird init or add your Vendor app_id first."
-            exit 1
+          if [ "${{ github.event_name }}" = "push" ]; then
+            COMMIT_MSG=$(git log -1 --pretty=%B)
+            if echo "$COMMIT_MSG" | grep -qiE '\[skip ota\]|\[play\]'; then
+              echo "Commit asks to skip OTA; skipping patch."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
+            if echo "$CHANGED" | grep -qE '^vendor_app/(android/|ios/|assets/|pubspec\.yaml|pubspec\.lock|shorebird\.yaml)'; then
+              echo "Native/asset/package files also changed; full Play Store release workflow handles this commit."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 17
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -47,31 +68,48 @@ jobs:
           cache: 'gradle'
 
       - name: Set up Flutter
+        if: steps.gate.outputs.should_run == 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
 
+      - name: Restore Vendor Keystore (for Gradle config)
+        if: steps.gate.outputs.should_run == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.VENDOR_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > vendor_app/android/upload-keystore.jks
+            cp vendor_app/android/upload-keystore.jks vendor_app/android/app/upload-keystore.jks
+            printf "storePassword=HungrilyFoods@2026Key\nkeyPassword=HungrilyFoods@2026Key\nkeyAlias=upload\nstoreFile=upload-keystore.jks\n" > vendor_app/android/key.properties
+            cp vendor_app/android/key.properties vendor_app/android/app/key.properties
+          fi
+
       - name: Prepare Gradle Wrapper
+        if: steps.gate.outputs.should_run == 'true'
         working-directory: vendor_app
         run: |
           flutter pub get
           flutter build apk --config-only --android-skip-build-dependency-validation
 
       - name: Set up Shorebird
+        if: steps.gate.outputs.should_run == 'true'
         uses: shorebirdtech/setup-shorebird@v1
         with:
           cache: true
 
       - name: Push Shorebird Patch (Android)
+        if: steps.gate.outputs.should_run == 'true'
         uses: shorebirdtech/shorebird-patch@v1
         id: patch
         with:
           platform: android
-          release-version: ${{ inputs.release_version }}
-          track: ${{ inputs.track }}
+          release-version: ${{ github.event.inputs.release_version || 'latest' }}
+          track: ${{ github.event.inputs.track || 'stable' }}
           working-directory: ./vendor_app
           args: -- --android-skip-build-dependency-validation
 
       - name: Summary
+        if: steps.gate.outputs.should_run == 'true'
         run: echo "Deployed Vendor App OTA Patch #${{ steps.patch.outputs.patch-number }}"

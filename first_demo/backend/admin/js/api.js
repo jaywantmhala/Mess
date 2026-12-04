@@ -163,6 +163,36 @@ class ApiService {
         return await this.request('/admin/dashboard/summary', { method: 'GET' });
     }
 
+    /* ── Excel Reports & Master Sheet ────────────────────────────────────── */
+
+    _buildFilterQueryParams(filters = {}, extra = {}) {
+        const queryParams = { ...extra };
+        if (filters.search) queryParams.search = filters.search;
+        if (filters.status) queryParams.status = filters.status;
+        if (filters.sort)   queryParams.sort   = filters.sort;
+        if (filters.date)   queryParams.date   = filters.date;
+        ['country', 'state', 'district', 'taluka', 'region', 'area'].forEach((k) => {
+            if (filters[k] && filters[k] !== 'all') {
+                queryParams[k] = filters[k];
+            }
+        });
+        return new URLSearchParams(queryParams);
+    }
+
+    async getMasterSheetReport() {
+        return await this.request('/admin/reports/master-sheet', { method: 'GET' });
+    }
+
+    async getVendorsReport(filters = {}) {
+        const params = this._buildFilterQueryParams(filters);
+        return await this.request(`/admin/reports/vendors?${params.toString()}`, { method: 'GET' });
+    }
+
+    async getUsersReport(filters = {}) {
+        const params = this._buildFilterQueryParams(filters);
+        return await this.request(`/admin/reports/users?${params.toString()}`, { method: 'GET' });
+    }
+
     /* ── Revenue Analytics Management ────────────────────────────────────── */
 
     async getRevenueReport({ search = '', status = 'all', country = '', state = '', district = '', taluka = '', page = 1, limit = 15 } = {}) {

@@ -9,6 +9,7 @@
 require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/admin_report_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -31,12 +32,10 @@ if (!$payload || !isset($payload['sub']) || ($payload['role'] ?? '') !== 'admin'
     sendError('Unauthorized. Admin access required.', 401);
 }
 
-$search   = isset($_GET['search']) ? trim($_GET['search']) : '';
-$status   = isset($_GET['status']) ? trim($_GET['status']) : 'all'; // all, active, inactive
-$sort     = isset($_GET['sort']) ? trim($_GET['sort']) : 'newest'; // newest (date DESC), oldest (date ASC), online
-$date     = isset($_GET['date']) ? trim($_GET['date']) : ''; // YYYY-MM-DD
-$page     = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$limit    = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
+$filters = readAdminListFilters($_GET);
+$sort    = $filters['sort'];
+$page    = isset($_GET['page']) ? (int)$_GET['page'] : 1;
+$limit   = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
 
 if ($page < 1) $page = 1;
 if ($limit < 1 || $limit > 100) $limit = 10;
@@ -45,90 +44,9 @@ $offset = ($page - 1) * $limit;
 $pdo = getDBConnection();
 ensureVendorLocationColumns($pdo);
 
-// Build WHERE clauses
-$where = [];
-$params = [];
-
-// Location Params
-$country  = isset($_GET['country'])  ? trim($_GET['country'])  : '';
-$state    = isset($_GET['state'])    ? trim($_GET['state'])    : '';
-$district = isset($_GET['district']) ? trim($_GET['district']) : '';
-$taluka   = isset($_GET['taluka'])   ? trim($_GET['taluka'])   : '';
-$region   = isset($_GET['region'])   ? trim($_GET['region'])   : '';
-$area     = isset($_GET['area'])     ? trim($_GET['area'])     : '';
-
-if ($search !== '') {
-    $searchId = preg_replace('/[^0-9]/', '', $search);
-    $searchPattern = '%' . $search . '%';
-    $searchFields = [
-        'v.full_name', 'v.email', 'v.phone', 'v.mobile_number',
-        'v.owner_name', 'v.business_name', 'h.hotel_name', 'h.city', 'h.hotel_address'
-    ];
-    $searchParts = [];
-    if ($searchId !== '' && (strpos($search, '#') === 0 || is_numeric($search))) {
-        $searchParts[] = "v.id = :search_id";
-        $params[':search_id'] = (int)$searchId;
-    }
-    foreach ($searchFields as $idx => $f) {
-        $key = ':s_' . $idx;
-        $searchParts[] = "$f LIKE $key";
-        $params[$key] = $searchPattern;
-    }
-    $where[] = '(' . implode(' OR ', $searchParts) . ')';
-}
-
-if ($status === 'active') {
-    $where[] = "v.is_active = 1";
-} elseif ($status === 'inactive') {
-    $where[] = "v.is_active = 0";
-} elseif ($status === 'online') {
-    $where[] = "v.is_online = 1";
-} elseif ($status === 'offline') {
-    $where[] = "(v.is_online = 0 OR v.is_online IS NULL)";
-}
-
-if ($date !== '' && strtolower($date) !== 'all') {
-    $where[] = "DATE(v.created_at) = :filter_date";
-    $params[':filter_date'] = $date;
-}
-
-if ($country !== '' && strtolower($country) !== 'all') {
-    if (in_array(strtolower($country), ['india', 'in'])) {
-        $where[] = "(v.country IN ('India', 'IN') OR v.country IS NULL OR v.country = '')";
-    } else {
-        $where[] = "(v.country = :country1 OR LOWER(h.hotel_address) LIKE :country2)";
-        $cPattern = '%' . strtolower($country) . '%';
-        $params[':country1'] = $country;
-        $params[':country2'] = $cPattern;
-    }
-}
-
-if ($state !== '' && strtolower($state) !== 'all') {
-    $where[] = "(v.state = :state OR (COALESCE(v.state, '') = '' AND h.state = :state))";
-    $params[':state'] = $state;
-}
-
-if ($district !== '' && strtolower($district) !== 'all') {
-    $where[] = "(v.district = :district OR (COALESCE(v.district, '') = '' AND (h.district = :district OR h.city = :district)))";
-    $params[':district'] = $district;
-}
-
-if ($taluka !== '' && strtolower($taluka) !== 'all') {
-    $where[] = "(v.taluka = :taluka OR (COALESCE(v.taluka, '') = '' AND h.taluka = :taluka))";
-    $params[':taluka'] = $taluka;
-}
-
-if ($region !== '' && strtolower($region) !== 'all') {
-    $where[] = "(v.region = :region OR (COALESCE(v.region, '') = '' AND h.region = :region))";
-    $params[':region'] = $region;
-}
-
-if ($area !== '' && strtolower($area) !== 'all') {
-    $where[] = "(v.area = :area OR (COALESCE(v.area, '') = '' AND h.area = :area))";
-    $params[':area'] = $area;
-}
-
-$whereClause = count($where) > 0 ? 'WHERE ' . implode(' AND ', $where) : '';
+$queryParts = buildAdminVendorQueryParts($filters);
+$whereClause = $queryParts['whereClause'];
+$params      = $queryParts['params'];
 
 try {
     // Get total count

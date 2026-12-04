@@ -23,6 +23,8 @@
     <script src="https://maps.googleapis.com/maps/api/js?key=<?php echo GOOGLE_MAPS_API_KEY; ?>&libraries=places&loading=async"></script>
     <!-- Ably Realtime Client SDK -->
     <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+    <!-- SheetJS (XLSX Excel Workbook Generator) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <!-- Custom Style Sheet -->
     <link rel="stylesheet" href="/admin/css/style.css?v=<?php echo time() . rand(1000,9999); ?>">
 </head>
@@ -493,6 +495,7 @@
     <!-- API and Application scripts -->
     <script src="/admin/js/locations.js?v=<?php echo time() . rand(1000,9999); ?>"></script>
     <script src="/admin/js/api.js?v=<?php echo time() . rand(1000,9999); ?>"></script>
+    <script src="/admin/js/excel_export.js?v=<?php echo time() . rand(1000,9999); ?>"></script>
     <script src="/admin/js/app.js?v=<?php echo time() . rand(1000,9999); ?>"></script>
 </body>
 </html>

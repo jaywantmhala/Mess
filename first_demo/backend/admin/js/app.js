@@ -558,8 +558,11 @@ class App {
             const stats = result.data.summary;
             
             container.innerHTML = `
-                <div class="dashboard-banner">
-                    <h2 class="banner-title">Welcome to Hungrily Foods Panel</h2>
+                <div class="dashboard-banner" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                    <h2 class="banner-title" style="margin: 0;">Welcome to Hungrily Foods Panel</h2>
+                    <button id="download-master-sheet-btn" onclick="app.exportMasterSheet(this)" class="btn btn-success" style="background: #16a34a; border: none; color: #ffffff; padding: 10px 18px; border-radius: 10px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);">
+                        <i class="fa-solid fa-file-excel"></i> Master Sheet
+                    </button>
                 </div>
                 
                 <div class="dashboard-grid">
@@ -694,6 +697,278 @@ class App {
         }
     }
 
+    async _withExportButton(btn, busyLabel, task) {
+        const originalHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${busyLabel}`;
+        }
+        try {
+            await task();
+        } catch (error) {
+            this.showToast('Export failed: ' + (error.message || 'Unknown error'), 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            }
+        }
+    }
+
+    _mapVendorExportRow(v) {
+        return {
+            'Vendor ID': v.id,
+            'Vendor Name': v.full_name || '',
+            'Business Name': v.business_name || '',
+            'Phone': v.phone || '',
+            'Email': v.email || '',
+            'Country': v.country || 'India',
+            'State': v.state || '',
+            'District': v.district || '',
+            'Taluka': v.taluka || '',
+            'Region': v.region || '',
+            'Area': v.area || '',
+            'Hotels / Messes': v.hotel_names || '',
+            'Hotel Count': v.hotel_count ?? 0,
+            'Driver Count': v.driver_count ?? 0,
+            'Total Orders': v.total_orders ?? 0,
+            'Daily Revenue (INR)': v.daily_revenue ?? '0.00',
+            'Weekly Revenue (INR)': v.weekly_revenue ?? '0.00',
+            'Lifetime Revenue (INR)': v.lifetime_revenue ?? '0.00',
+            'Online Status': v.online_status || '',
+            'Account Status': v.account_status || '',
+            'Bank Name': v.bank_name || '',
+            'Account Holder': v.account_holder_name || '',
+            'Account Number': v.account_number || '',
+            'IFSC Code': v.ifsc_code || '',
+            'Registered At': v.created_at || '',
+        };
+    }
+
+    _mapUserExportRow(u) {
+        return {
+            'Customer ID': u.id,
+            'Full Name': u.full_name || '',
+            'Phone Number': u.phone_number || '',
+            'Email': u.email || '',
+            'Email Verified': u.email_verified || 'No',
+            'Country': u.country || 'India',
+            'State': u.state || '',
+            'District': u.district || '',
+            'Taluka': u.taluka || '',
+            'Area': u.area || '',
+            'Full Address': u.full_address || '',
+            'Wallet Balance (INR)': u.wallet_balance ?? '0.00',
+            'Total Orders': u.order_count ?? 0,
+            'Total Spent (INR)': u.total_spent ?? '0.00',
+            'Active Plan': u.active_plan_name || 'None',
+            'Remaining Deliveries': u.active_remaining_deliveries ?? 0,
+            'Plan End Date': u.active_plan_end_date || '',
+            'Online Status': u.online_status || '',
+            'Account Status': u.account_status || '',
+            'Last Login': u.last_login_at || '',
+            'Joined At': u.created_at || '',
+        };
+    }
+
+    async exportMasterSheet(btn) {
+        await this._withExportButton(btn, 'Exporting Master Sheet...', async () => {
+            const res = await api.getMasterSheetReport();
+            const d = res.data || {};
+            const dateStr = ExcelExporter.today();
+
+            const sheets = [
+                {
+                    name: 'Summary',
+                    rows: d.summary || [],
+                    emptyHeaders: ['Metric', 'Value'],
+                },
+                {
+                    name: 'City Revenue',
+                    rows: (d.location_revenue || []).map((r) => ({
+                        'City / District': r.city || '',
+                        'Total Orders': r.total_orders ?? 0,
+                        'Gross Revenue (INR)': r.gross_revenue ?? '0.00',
+                    })),
+                    emptyHeaders: ['City / District', 'Total Orders', 'Gross Revenue (INR)'],
+                },
+                {
+                    name: 'Vendors',
+                    rows: (d.vendors || []).map((v) => this._mapVendorExportRow(v)),
+                    emptyHeaders: ['Vendor ID', 'Vendor Name', 'Phone', 'Email', 'District'],
+                },
+                {
+                    name: 'Hotels',
+                    rows: (d.hotels || []).map((h) => ({
+                        'Hotel ID': h.id,
+                        'Vendor ID': h.vendor_id,
+                        'Vendor Name': h.vendor_name || '',
+                        'Hotel / Mess Name': h.hotel_name || '',
+                        'Owner Name': h.owner_name || '',
+                        'Mobile': h.mobile_number || '',
+                        'Email': h.email || '',
+                        'City': h.city || '',
+                        'District': h.district || '',
+                        'Taluka': h.taluka || '',
+                        'State': h.state || '',
+                        'Address': h.hotel_address || '',
+                        'FSSAI Number': h.fssai_number || '',
+                        'PAN Number': h.pan_number || '',
+                        'Aadhar Number': h.aadhar_number || '',
+                        'Udyam Number': h.udyam_aadhar_number || '',
+                        'Created At': h.created_at || '',
+                    })),
+                    emptyHeaders: ['Hotel ID', 'Hotel / Mess Name', 'City', 'Address'],
+                },
+                {
+                    name: 'Customers',
+                    rows: (d.customers || []).map((u) => this._mapUserExportRow(u)),
+                    emptyHeaders: ['Customer ID', 'Full Name', 'Phone Number', 'Email', 'District'],
+                },
+                {
+                    name: 'Drivers',
+                    rows: (d.drivers || []).map((dr) => ({
+                        'Driver ID': dr.id,
+                        'Vendor ID': dr.vendor_id || '',
+                        'Vendor': dr.vendor_name || '',
+                        'Full Name': dr.full_name || '',
+                        'Phone': dr.phone_number || '',
+                        'Email': dr.email || '',
+                        'Vehicle Number': dr.vehicle_number || '',
+                        'Online Status': dr.online_status || '',
+                        'Account Status': dr.account_status || '',
+                        'District': dr.district || '',
+                        'State': dr.state || '',
+                        'Latitude': dr.latitude ?? '',
+                        'Longitude': dr.longitude ?? '',
+                        'Last Duty Action': dr.last_duty_action || '',
+                        'Last Duty Time': dr.last_duty_at || '',
+                        'Last Meter Photo': dr.last_meter_photo_url || '',
+                        'Last Selfie Photo': dr.last_selfie_photo_url || '',
+                        'Registered At': dr.created_at || '',
+                    })),
+                    emptyHeaders: ['Driver ID', 'Full Name', 'Phone', 'Vehicle Number', 'Online Status'],
+                },
+                {
+                    name: 'Orders',
+                    rows: (d.orders || []).map((o) => ({
+                        'Order ID': o.order_id,
+                        'Date': o.created_at || '',
+                        'Customer': o.customer_name || '',
+                        'Customer Phone': o.customer_phone || '',
+                        'Hotel / Mess': o.hotel_name || '',
+                        'City': o.city || '',
+                        'Driver': o.driver_name || '',
+                        'Meal Type': o.meal_type || '',
+                        'Status': o.status || '',
+                        'Payment Method': o.payment_method || '',
+                        'Subtotal (INR)': o.subtotal ?? '0.00',
+                        'Delivery Fee (INR)': o.delivery_fee ?? '0.00',
+                        'Tiffin Charge (INR)': o.tiffin_charge ?? '0.00',
+                        'Wallet Deducted (INR)': o.wallet_deducted ?? '0.00',
+                        'Grand Total (INR)': o.grand_total ?? '0.00',
+                        'Delivery Address': o.delivery_address || '',
+                    })),
+                    emptyHeaders: ['Order ID', 'Date', 'Customer', 'Hotel / Mess', 'Grand Total (INR)', 'Status'],
+                },
+                {
+                    name: 'Subscriptions',
+                    rows: (d.subscriptions || []).map((s) => ({
+                        'Subscription ID': s.id,
+                        'Customer ID': s.customer_id,
+                        'Customer Name': s.customer_name || '',
+                        'Phone': s.customer_phone || '',
+                        'Plan Name': s.plan_name || '',
+                        'Plan Price (INR)': s.plan_price ?? '0.00',
+                        'Status': s.status || '',
+                        'Total Deliveries': s.total_deliveries ?? 0,
+                        'Remaining Deliveries': s.remaining_deliveries ?? 0,
+                        'Complementary Left': s.complementary_meals_remaining ?? 0,
+                        'Start Date': s.start_date || '',
+                        'End Date': s.end_date || '',
+                        'Created At': s.created_at || '',
+                    })),
+                    emptyHeaders: ['Subscription ID', 'Customer Name', 'Plan Name', 'Status', 'End Date'],
+                },
+                {
+                    name: 'Vendor Payouts',
+                    rows: (d.payouts || []).map((p) => ({
+                        'Payout ID': p.id,
+                        'Vendor ID': p.vendor_id,
+                        'Vendor Name': p.vendor_name || '',
+                        'Cycle': p.payout_cycle || '',
+                        'Eligible Earnings (INR)': p.eligible_earnings ?? '0.00',
+                        'Commission (INR)': p.commission_deductions ?? '0.00',
+                        'Net Payout (INR)': p.net_payout_amount ?? '0.00',
+                        'Mode': p.mode || '',
+                        'Status': p.status || '',
+                        'UTR': p.utr || '',
+                        'Razorpay Payout ID': p.razorpay_payout_id || '',
+                        'Initiated At': p.initiated_at || '',
+                        'Processed At': p.processed_at || '',
+                    })),
+                    emptyHeaders: ['Payout ID', 'Vendor Name', 'Net Payout (INR)', 'Status', 'UTR'],
+                },
+            ];
+
+            const out = ExcelExporter.downloadWorkbook({
+                filename: `Hungrily_Master_Sheet_${dateStr}.xlsx`,
+                sheets,
+            });
+            this.showToast(`Downloaded ${out.filename} (${sheets.length} sheets)!`, 'success');
+        });
+    }
+
+    async exportVendorsReport(btn) {
+        await this._withExportButton(btn, 'Generating...', async () => {
+            const res = await api.getVendorsReport(this.vendorQuery);
+            const data = res.data || {};
+            const rows = (data.vendors || []).map((v) => this._mapVendorExportRow(v));
+            const slug = ExcelExporter.slugifyFilter(this.vendorQuery);
+            const out = ExcelExporter.downloadWorkbook({
+                filename: `Hungrily_Vendors_Report${slug}_${ExcelExporter.today()}.xlsx`,
+                sheets: [
+                    {
+                        name: 'Vendors Report',
+                        rows,
+                        emptyHeaders: ['Vendor ID', 'Vendor Name', 'Phone', 'Email', 'District', 'Account Status'],
+                        emptyMessage: 'No vendors matched the selected filters.',
+                    },
+                    {
+                        name: 'Filter Summary',
+                        rows: ExcelExporter.buildFilterSummaryRows(data.applied_filters || this.vendorQuery, rows.length),
+                    },
+                ],
+            });
+            this.showToast(`Vendor Report downloaded (${rows.length} rows): ${out.filename}`, 'success');
+        });
+    }
+
+    async exportUsersReport(btn) {
+        await this._withExportButton(btn, 'Generating...', async () => {
+            const res = await api.getUsersReport(this.userQuery);
+            const data = res.data || {};
+            const rows = (data.users || []).map((u) => this._mapUserExportRow(u));
+            const slug = ExcelExporter.slugifyFilter(this.userQuery);
+            const out = ExcelExporter.downloadWorkbook({
+                filename: `Hungrily_Customers_Report${slug}_${ExcelExporter.today()}.xlsx`,
+                sheets: [
+                    {
+                        name: 'Customers Report',
+                        rows,
+                        emptyHeaders: ['Customer ID', 'Full Name', 'Phone Number', 'Email', 'District', 'Account Status'],
+                        emptyMessage: 'No customers matched the selected filters.',
+                    },
+                    {
+                        name: 'Filter Summary',
+                        rows: ExcelExporter.buildFilterSummaryRows(data.applied_filters || this.userQuery, rows.length),
+                    },
+                ],
+            });
+            this.showToast(`Customer Report downloaded (${rows.length} rows): ${out.filename}`, 'success');
+        });
+    }
+
     /**
      * Vendors List View
      */
@@ -718,7 +993,10 @@ class App {
         container.innerHTML = `
             <div class="view-header">
                 <h2>Vendors Directory</h2>
-                <div class="view-actions" style="display: flex; gap: 10px; align-items: center;">
+                <div class="view-actions" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <button id="export-vendors-report-btn" onclick="app.exportVendorsReport(this)" class="btn btn-secondary" style="background: #0f766e; color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;" title="Download Excel report matching current filters">
+                        <i class="fa-solid fa-file-excel"></i> Report
+                    </button>
                     <button id="trigger-payouts-btn" class="btn btn-success" style="background-color: #10B981; color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-money-bill-transfer"></i> Run Today's Payouts
                     </button>
@@ -1485,7 +1763,10 @@ class App {
         container.innerHTML = `
             <div class="view-header">
                 <h2>Customers Registry</h2>
-                <div class="view-actions" style="display: flex; gap: 8px;">
+                <div class="view-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button id="export-users-report-btn" onclick="app.exportUsersReport(this)" class="btn btn-secondary" style="background: #0f766e; color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;" title="Download Excel report matching current filters">
+                        <i class="fa-solid fa-file-excel"></i> Report
+                    </button>
                     <button class="btn btn-success" onclick="app.openAssignPlanModal()" style="background: #16a34a; border-color: #16a34a; color: white;">
                         <i class="fa-solid fa-calendar-plus"></i> Assign Plan Manually
                     </button>

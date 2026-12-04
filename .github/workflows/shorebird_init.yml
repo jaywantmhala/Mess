@@ -73,9 +73,9 @@ jobs:
       - name: Generate Android Gradle Wrapper & Configs
         run: |
           (cd first_demo && flutter pub get && flutter build apk --config-only --android-skip-build-dependency-validation)
-          (cd first_demo/android && ./gradlew --daemon -Dorg.gradle.welcome=never)
+          (cd first_demo/android && ./gradlew help --daemon -Dorg.gradle.welcome=never)
           (cd vendor_app && flutter pub get && flutter build apk --config-only --android-skip-build-dependency-validation)
-          (cd vendor_app/android && ./gradlew --daemon -Dorg.gradle.welcome=never)
+          (cd vendor_app/android && ./gradlew help --daemon -Dorg.gradle.welcome=never)
 
       - name: Set up Shorebird CLI
         uses: shorebirdtech/setup-shorebird@v1

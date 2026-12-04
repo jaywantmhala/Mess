@@ -1,0 +1,84 @@
+name: Initialize Shorebird Apps (One-Time)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/shorebird_init.yml'
+  workflow_dispatch:
+    inputs:
+      org_id:
+        description: 'Optional Shorebird Organization ID (only needed if account belongs to multiple orgs)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  init-shorebird:
+    name: Initialize shorebird.yaml for Customer & Vendor Apps
+    runs-on: ubuntu-latest
+    env:
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Validate SHOREBIRD_TOKEN
+        run: |
+          if [ -z "$SHOREBIRD_TOKEN" ]; then
+            echo "::error::SHOREBIRD_TOKEN secret is not set in GitHub repository secrets."
+            exit 1
+          fi
+
+      - name: Set up Shorebird CLI
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Initialize Customer App (first_demo)
+        working-directory: first_demo
+        run: |
+          if [ -f "shorebird.yaml" ]; then
+            echo "first_demo/shorebird.yaml already exists:"
+            cat shorebird.yaml
+          else
+            ORG_FLAG=""
+            if [ -n "${{ github.event.inputs.org_id }}" ]; then
+              ORG_FLAG="--org-id ${{ github.event.inputs.org_id }}"
+            fi
+            shorebird init --display-name "Hungrily Customer" $ORG_FLAG < /dev/null
+            cat shorebird.yaml
+          fi
+
+      - name: Initialize Vendor App (vendor_app)
+        working-directory: vendor_app
+        run: |
+          if [ -f "shorebird.yaml" ]; then
+            echo "vendor_app/shorebird.yaml already exists:"
+            cat shorebird.yaml
+          else
+            ORG_FLAG=""
+            if [ -n "${{ github.event.inputs.org_id }}" ]; then
+              ORG_FLAG="--org-id ${{ github.event.inputs.org_id }}"
+            fi
+            shorebird init --display-name "Hungrily Vendor" $ORG_FLAG < /dev/null
+            cat shorebird.yaml
+          fi
+
+      - name: Commit & Push Generated Shorebird Configs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f first_demo/shorebird.yaml first_demo/pubspec.yaml vendor_app/shorebird.yaml vendor_app/pubspec.yaml
+          if git diff --cached --quiet; then
+            echo "No Shorebird config changes to commit."
+          else
+            git commit -m "chore: initialize Shorebird configs for customer and vendor apps"
+            git push origin HEAD:main
+          fi

@@ -1,0 +1,65 @@
+name: Shorebird OTA Patch - Vendor App
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Live Play Store version+build to patch (e.g. 1.0.13+117 or latest)'
+        required: true
+        default: 'latest'
+        type: string
+      track:
+        description: 'Shorebird release track'
+        required: true
+        default: 'stable'
+        type: choice
+        options:
+          - stable
+          - staging
+          - beta
+
+jobs:
+  patch-vendor:
+    name: Push OTA Dart Patch (Vendor App)
+    runs-on: ubuntu-latest
+    env:
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Validate Shorebird Configuration
+        run: |
+          if [ -z "$SHOREBIRD_TOKEN" ]; then
+            echo "::error::SHOREBIRD_TOKEN secret is missing in GitHub repository secrets."
+            exit 1
+          fi
+          if [ ! -f "vendor_app/shorebird.yaml" ]; then
+            echo "::error::vendor_app/shorebird.yaml is missing. Run shorebird init or add your Vendor app_id first."
+            exit 1
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Shorebird
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Push Shorebird Patch (Android)
+        uses: shorebirdtech/shorebird-patch@v1
+        id: patch
+        with:
+          platform: android
+          release-version: ${{ inputs.release_version }}
+          track: ${{ inputs.track }}
+          working-directory: ./vendor_app
+          args: -- --android-skip-build-dependency-validation
+
+      - name: Summary
+        run: echo "Deployed Vendor App OTA Patch #${{ steps.patch.outputs.patch-number }}"

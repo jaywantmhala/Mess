@@ -24,6 +24,8 @@ jobs:
   build-and-deploy:
     name: Build & Deploy Vendor App AAB
     runs-on: ubuntu-latest
+    env:
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
 
     steps:
       - name: Checkout Repository
@@ -57,6 +59,12 @@ jobs:
         working-directory: vendor_app
         run: flutter pub get
 
+      - name: Set up Shorebird CLI (when configured)
+        if: ${{ env.SHOREBIRD_TOKEN != '' && hashFiles('vendor_app/shorebird.yaml') != '' }}
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
       - name: Auto-Determine Version & Auto-Increment Build Number
         working-directory: vendor_app
         run: |
@@ -66,7 +74,13 @@ jobs:
           echo "BUILD_NUMBER=$BUILD_NUM" >> $GITHUB_ENV
           echo "Auto-Release Vendor App: $PUBSPEC_VER (Build $BUILD_NUM)"
 
-      - name: Build Release App Bundle (AAB)
+      - name: Build Shorebird Release App Bundle (AAB)
+        if: ${{ env.SHOREBIRD_TOKEN != '' && hashFiles('vendor_app/shorebird.yaml') != '' }}
+        working-directory: vendor_app
+        run: shorebird release android --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" -- --android-skip-build-dependency-validation
+
+      - name: Build Standard Release App Bundle (AAB Fallback)
+        if: ${{ env.SHOREBIRD_TOKEN == '' || hashFiles('vendor_app/shorebird.yaml') == '' }}
         working-directory: vendor_app
         run: flutter build appbundle --release --android-skip-build-dependency-validation --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
 
@@ -74,6 +88,13 @@ jobs:
         run: |
           echo "Verifying signature certificate in generated AAB:"
           keytool -printcert -jarfile vendor_app/build/app/outputs/bundle/release/*.aab | grep -i "SHA1:"
+
+      - name: Upload Signed AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-app-release-aab
+          path: vendor_app/build/app/outputs/bundle/release/*.aab
+          retention-days: 7
 
       - name: Deploy to Google Play Store
         uses: r0adkll/upload-google-play@v1

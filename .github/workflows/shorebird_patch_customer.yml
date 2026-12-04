@@ -46,6 +46,18 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Prepare Gradle Wrapper
+        working-directory: first_demo
+        run: |
+          flutter pub get
+          flutter build apk --config-only --android-skip-build-dependency-validation
+
       - name: Set up Shorebird
         uses: shorebirdtech/setup-shorebird@v1
         with:

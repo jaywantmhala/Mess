@@ -56,9 +56,11 @@ jobs:
           echo "Verifying Customer Keystore:"
           keytool -list -v -keystore first_demo/android/upload-keystore.jks -storepass HungrilyFoods@2026Key | grep -i "SHA1:"
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Prepare Gradle Wrapper
         working-directory: first_demo
-        run: flutter pub get
+        run: |
+          flutter pub get
+          flutter build apk --config-only --android-skip-build-dependency-validation
 
       - name: Set up Shorebird CLI (when configured)
         if: ${{ env.SHOREBIRD_TOKEN != '' && hashFiles('first_demo/shorebird.yaml') != '' }}

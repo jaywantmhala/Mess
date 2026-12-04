@@ -55,9 +55,11 @@ jobs:
           echo "Verifying Vendor Keystore:"
           keytool -list -v -keystore vendor_app/android/upload-keystore.jks -storepass HungrilyFoods@2026Key | grep -i "SHA1:"
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Prepare Gradle Wrapper
         working-directory: vendor_app
-        run: flutter pub get
+        run: |
+          flutter pub get
+          flutter build apk --config-only --android-skip-build-dependency-validation
 
       - name: Set up Shorebird CLI (when configured)
         if: ${{ env.SHOREBIRD_TOKEN != '' && hashFiles('vendor_app/shorebird.yaml') != '' }}

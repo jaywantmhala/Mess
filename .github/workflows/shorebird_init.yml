@@ -52,11 +52,6 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Run flutter pub get (generates local.properties & package_config)
-        run: |
-          (cd first_demo && flutter pub get)
-          (cd vendor_app && flutter pub get)
-
       - name: Restore Customer & Vendor Signing Keystores
         env:
           CUSTOMER_KEYSTORE_BASE64: ${{ secrets.CUSTOMER_KEYSTORE_BASE64 }}
@@ -74,6 +69,11 @@ jobs:
             printf "storePassword=HungrilyFoods@2026Key\nkeyPassword=HungrilyFoods@2026Key\nkeyAlias=upload\nstoreFile=upload-keystore.jks\n" > vendor_app/android/key.properties
             cp vendor_app/android/key.properties vendor_app/android/app/key.properties
           fi
+
+      - name: Generate Android Gradle Wrapper & Configs
+        run: |
+          (cd first_demo && flutter pub get && flutter build apk --config-only --android-skip-build-dependency-validation)
+          (cd vendor_app && flutter pub get && flutter build apk --config-only --android-skip-build-dependency-validation)
 
       - name: Set up Shorebird CLI
         uses: shorebirdtech/setup-shorebird@v1

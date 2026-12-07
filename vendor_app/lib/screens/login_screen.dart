@@ -4,8 +4,8 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_text_field.dart';
-import 'home_shell.dart';
 import 'signup_screen.dart';
+import 'vendor_entry_gate.dart';
 import 'driver_login_screen.dart';
 import 'forgot_password_screen.dart';
 import 'phone_auth_screen.dart';
@@ -61,13 +61,15 @@ class _LoginScreenState extends State<LoginScreen>
     );
 
     if (!mounted) return;
-    setState(() => _isLoading = false);
 
     if (res.success) {
+      final targetScreen = await VendorEntryGate.resolveVendorHome();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
       Navigator.pushAndRemoveUntil(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, anim, __) => const HomeShell(),
+          pageBuilder: (_, anim, __) => targetScreen,
           transitionDuration: const Duration(milliseconds: 400),
           transitionsBuilder: (_, anim, __, child) => FadeTransition(
             opacity: anim,
@@ -77,6 +79,7 @@ class _LoginScreenState extends State<LoginScreen>
         (route) => false,
       );
     } else {
+      setState(() => _isLoading = false);
       _showErrorDialog(res.message);
     }
   }

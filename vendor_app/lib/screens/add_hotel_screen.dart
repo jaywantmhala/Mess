@@ -6,17 +6,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:image_picker/image_picker.dart';
+import '../services/auth_service.dart';
 import '../services/cloudinary_service.dart';
 import '../services/hotel_service.dart';
 import '../models/hotel.dart';
 import 'select_location_screen.dart';
 import 'home_shell.dart';
+import 'welcome_screen.dart';
 import '../utils/location_data.dart';
 
 class AddHotelScreen extends StatefulWidget {
   final Hotel? hotel;
+  final bool requireRegistration;
 
-  const AddHotelScreen({super.key, this.hotel});
+  const AddHotelScreen({
+    super.key,
+    this.hotel,
+    this.requireRegistration = false,
+  });
 
   @override
   State<AddHotelScreen> createState() => _AddHotelScreenState();
@@ -105,6 +112,59 @@ class _AddHotelScreenState extends State<AddHotelScreen>
       _country = h.country;
       _pincode = h.pincode;
       _landmark = h.landmark;
+    } else {
+      _prefillVendorDetails();
+    }
+  }
+
+  Future<void> _prefillVendorDetails() async {
+    final vendor = await AuthService.instance.getSavedVendor();
+    if (!mounted || vendor == null) return;
+    if (_ownerCtrl.text.trim().isEmpty && vendor.fullName.trim().isNotEmpty) {
+      _ownerCtrl.text = vendor.fullName.trim();
+    }
+    if (_mobileCtrl.text.trim().isEmpty && vendor.phoneNumber.trim().isNotEmpty) {
+      _mobileCtrl.text = vendor.phoneNumber.trim();
+    }
+    if (_emailCtrl.text.trim().isEmpty && vendor.email.trim().isNotEmpty) {
+      _emailCtrl.text = vendor.email.trim();
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final shouldSignOut = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Mess Registration Required',
+          style: TextStyle(fontWeight: FontWeight.w800, color: _ink),
+        ),
+        content: const Text(
+          'Complete your mess details and location to access your vendor dashboard, or sign out to switch accounts.',
+          style: TextStyle(color: _greySub),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay', style: TextStyle(color: _brandOrange, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Sign Out', style: TextStyle(color: Colors.red.shade600, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldSignOut == true && mounted) {
+      await AuthService.instance.logout();
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+        (route) => false,
+      );
     }
   }
 
@@ -490,6 +550,8 @@ class _AddHotelScreenState extends State<AddHotelScreen>
     setState(() => _isSubmitting = false);
 
     if (res.success) {
+      await AuthService.instance.setHasRegisteredMess(true);
+      if (!mounted) return;
       SystemSound.play(SystemSoundType.alert);
       await _showSuccessDialog();
     } else {
@@ -599,12 +661,25 @@ class _AddHotelScreenState extends State<AddHotelScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bgWarm,
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: _currentStep == 0 ? _buildStep1Info(context) : _buildStep2Photo(context),
+    return PopScope(
+      canPop: !widget.requireRegistration && _currentStep == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_currentStep == 1) {
+          setState(() => _currentStep = 0);
+          return;
+        }
+        if (widget.requireRegistration) {
+          _confirmSignOut();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: _bgWarm,
+        body: SafeArea(
+          child: Form(
+            key: _formKey,
+            child: _currentStep == 0 ? _buildStep1Info(context) : _buildStep2Photo(context),
+          ),
         ),
       ),
     );
@@ -621,10 +696,13 @@ class _AddHotelScreenState extends State<AddHotelScreen>
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
           child: Row(
             children: [
-              IconButton(
-                icon: const Icon(Icons.chevron_left_rounded, color: _ink, size: 28),
-                onPressed: () => Navigator.maybePop(context),
-              ),
+              if (widget.requireRegistration)
+                const SizedBox(width: 48)
+              else
+                IconButton(
+                  icon: const Icon(Icons.chevron_left_rounded, color: _ink, size: 28),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
               Expanded(
                 child: Center(
                   child: Text(
@@ -638,10 +716,44 @@ class _AddHotelScreenState extends State<AddHotelScreen>
                   ),
                 ),
               ),
-              const SizedBox(width: 48), // balance back button space
+              if (widget.requireRegistration)
+                IconButton(
+                  icon: const Icon(Icons.logout_rounded, color: _greySub, size: 22),
+                  tooltip: 'Sign out',
+                  onPressed: _confirmSignOut,
+                )
+              else
+                const SizedBox(width: 48), // balance back button space
             ],
           ),
         ),
+        if (widget.requireRegistration)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF4EC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _brandOrange.withOpacity(0.28)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.store_mall_directory_rounded, color: _brandOrange, size: 18),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Complete your mess details, map location & KYC to enter the app.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: _ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
         // Scrollable Form Body
         Expanded(

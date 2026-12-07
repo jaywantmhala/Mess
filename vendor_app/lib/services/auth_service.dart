@@ -16,6 +16,7 @@ const Duration _timeout = Duration(seconds: 15);
 const _kToken = 'vendor_token';
 const _kRefreshToken = 'vendor_refresh_token';
 const _kVendor = 'vendor_profile';
+const _kHasMess = 'vendor_has_mess';
 
 class AuthResult {
   final bool success;
@@ -113,6 +114,7 @@ class AuthService {
         final refreshToken = data['refresh_token'] as String?;
         final vendor = Vendor.fromJson(data['vendor'] as Map<String, dynamic>);
         await _persist(token, vendor, refreshToken: refreshToken);
+        await setHasRegisteredMess(false);
         return AuthResult(
           success: true,
           message: body['message'] as String,
@@ -166,6 +168,7 @@ class AuthService {
         final refreshToken = data['refresh_token'] as String?;
         final vendor = Vendor.fromJson(data['vendor'] as Map<String, dynamic>);
         await _persist(token, vendor, refreshToken: refreshToken);
+        await setHasRegisteredMess(false);
         return AuthResult(
           success: true,
           message: body['message'] as String,
@@ -193,7 +196,18 @@ class AuthService {
     await prefs.remove(_kToken);
     await prefs.remove(_kRefreshToken);
     await prefs.remove(_kVendor);
+    await prefs.remove(_kHasMess);
     await prefs.remove('active_role');
+  }
+
+  Future<void> setHasRegisteredMess(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kHasMess, value);
+  }
+
+  Future<bool?> getCachedHasRegisteredMess() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kHasMess);
   }
 
   Future<void> _persist(String token, Vendor vendor, {String? refreshToken}) async {
@@ -360,6 +374,9 @@ class AuthService {
           final refreshToken = data['refresh_token'] as String?;
           if (token.isNotEmpty) {
             await _persist(token, vendor, refreshToken: refreshToken);
+            if (fullName != null && fullName.trim().isNotEmpty) {
+              await setHasRegisteredMess(false);
+            }
           }
           return OtpVerifyResult(
             success: true,

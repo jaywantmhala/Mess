@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/location_data.dart';
-import 'home_shell.dart';
+import 'add_hotel_screen.dart';
 import 'login_screen.dart';
 import 'driver_signup_screen.dart';
 import 'phone_auth_screen.dart';
@@ -140,7 +140,7 @@ class _SignupScreenState extends State<SignupScreen>
       Navigator.pushAndRemoveUntil(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, anim, __) => const HomeShell(),
+          pageBuilder: (_, anim, __) => const AddHotelScreen(requireRegistration: true),
           transitionDuration: const Duration(milliseconds: 400),
           transitionsBuilder: (_, anim, __, child) =>
               FadeTransition(opacity: anim, child: child),

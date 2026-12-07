@@ -8,6 +8,7 @@ import 'services/driver_background_tracking_service.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/driver_home_shell.dart';
+import 'screens/vendor_entry_gate.dart';
 import 'theme/app_theme.dart';
 import 'utils/api_client.dart';
 
@@ -41,6 +42,9 @@ void main() async {
   final activeRole = prefs.getString('active_role');
 
   final isVendorLoggedIn = await AuthService.instance.isLoggedIn();
+  final cachedVendorHasMess = isVendorLoggedIn
+      ? await AuthService.instance.getCachedHasRegisteredMess()
+      : null;
   final isDriverLoggedIn = await DriverAuthService.instance.isLoggedIn();
 
   // Handle global unauthenticated / session expired event
@@ -69,6 +73,7 @@ void main() async {
   runApp(MyApp(
     activeRole: activeRole,
     isVendorLoggedIn: isVendorLoggedIn,
+    cachedVendorHasMess: cachedVendorHasMess,
     isDriverLoggedIn: isDriverLoggedIn,
   ));
 
@@ -81,26 +86,32 @@ void main() async {
 class MyApp extends StatelessWidget {
   final String? activeRole;
   final bool isVendorLoggedIn;
+  final bool? cachedVendorHasMess;
   final bool isDriverLoggedIn;
 
   const MyApp({
     super.key,
     this.activeRole,
     required this.isVendorLoggedIn,
+    this.cachedVendorHasMess,
     required this.isDriverLoggedIn,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Widget vendorInitialScreen = (cachedVendorHasMess == true)
+        ? const HomeShell()
+        : const VendorEntryGate();
+
     Widget initialScreen;
     if (activeRole == 'driver' && isDriverLoggedIn) {
       initialScreen = const DriverHomeShell();
     } else if (activeRole == 'vendor' && isVendorLoggedIn) {
-      initialScreen = const HomeShell();
+      initialScreen = vendorInitialScreen;
     } else if (isDriverLoggedIn) {
       initialScreen = const DriverHomeShell();
     } else if (isVendorLoggedIn) {
-      initialScreen = const HomeShell();
+      initialScreen = vendorInitialScreen;
     } else {
       initialScreen = const WelcomeScreen();
     }

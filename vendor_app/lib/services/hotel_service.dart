@@ -44,6 +44,30 @@ class HotelService {
     }
   }
 
+  /// Checks whether the logged-in vendor has at least one registered mess.
+  /// Returns `null` if the server could not be reached so callers can fall back cleanly.
+  Future<bool?> checkHasRegisteredMess() async {
+    try {
+      final response = await ApiClient.instance
+          .get(Uri.parse('$_baseUrl/hotels'))
+          .timeout(_timeout);
+
+      if (response.statusCode != 200) return null;
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['success'] == true) {
+        final data = body['data'] as Map<String, dynamic>?;
+        final list = (data?['hotels'] as List?) ?? const [];
+        final hasMess = list.isNotEmpty;
+        await AuthService.instance.setHasRegisteredMess(hasMess);
+        return hasMess;
+      }
+      return null;
+    } catch (e) {
+      print('Error checking registered mess status: $e');
+      return null;
+    }
+  }
+
   /// Registers a new hotel in the database
   Future<HotelResult> addHotel({
     required String ownerName,

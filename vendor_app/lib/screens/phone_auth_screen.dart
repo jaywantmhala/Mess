@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
 import '../utils/location_data.dart';
-import 'home_shell.dart';
+import 'add_hotel_screen.dart';
 import 'login_screen.dart';
+import 'vendor_entry_gate.dart';
 
 class PhoneAuthScreen extends StatefulWidget {
   final String role; // 'vendor'
@@ -188,11 +189,17 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen>
         _animCtrl.reset();
         _animCtrl.forward();
       } else {
+        final bool justSignedUp = (_step == 3);
         _showSnack(result.message, isError: false);
-        await Future.delayed(const Duration(milliseconds: 350));
+        final Widget targetScreen = justSignedUp
+            ? const AddHotelScreen(requireRegistration: true)
+            : await VendorEntryGate.resolveVendorHome();
+        if (!justSignedUp) {
+          await Future.delayed(const Duration(milliseconds: 350));
+        }
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const HomeShell()),
+          MaterialPageRoute(builder: (_) => targetScreen),
           (route) => false,
         );
       }

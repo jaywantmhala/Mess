@@ -261,13 +261,26 @@ class FcmHelper {
      */
     public static function pruneInvalidToken(?string $token): void {
         if (empty($token)) return;
+        self::pruneInvalidTokensBatch([$token]);
+    }
+
+    /**
+     * Batch-remove invalid or expired FCM tokens using chunked IN queries to
+     * prevent per-token SQL overhead during large broadcasts.
+     */
+    public static function pruneInvalidTokensBatch(array $tokens): void {
+        $tokens = array_values(array_unique(array_filter($tokens, fn($t) => is_string($t) && $t !== '')));
+        if (empty($tokens)) return;
         try {
             $pdo = getDBConnection();
-            $pdo->prepare("UPDATE customers SET fcm_token = NULL WHERE fcm_token = ?")->execute([$token]);
-            $pdo->prepare("UPDATE vendors SET fcm_token = NULL WHERE fcm_token = ?")->execute([$token]);
-            $pdo->prepare("UPDATE drivers SET fcm_token = NULL WHERE fcm_token = ?")->execute([$token]);
+            foreach (array_chunk($tokens, 200) as $batch) {
+                $placeholders = implode(',', array_fill(0, count($batch), '?'));
+                $pdo->prepare("UPDATE customers SET fcm_token = NULL WHERE fcm_token IN ($placeholders)")->execute($batch);
+                $pdo->prepare("UPDATE vendors SET fcm_token = NULL WHERE fcm_token IN ($placeholders)")->execute($batch);
+                $pdo->prepare("UPDATE drivers SET fcm_token = NULL WHERE fcm_token IN ($placeholders)")->execute($batch);
+            }
         } catch (Exception $e) {
-            error_log("FcmHelper pruneInvalidToken Error: " . $e->getMessage());
+            error_log("FcmHelper pruneInvalidTokensBatch Error: " . $e->getMessage());
         }
     }
 
@@ -308,8 +321,9 @@ class FcmHelper {
             'Content-Type: application/json'
         ];
 
-        $chunks = array_chunk($tokens, 30);
+        $chunks = array_chunk($tokens, 100);
         $successfulCount = 0;
+        $invalidTokens = [];
 
         foreach ($chunks as $chunk) {
             $mh = curl_multi_init();
@@ -328,8 +342,8 @@ class FcmHelper {
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
                 curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-                curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
 
                 curl_multi_add_handle($mh, $ch);
                 $curlHandles[$token] = $ch;
@@ -357,13 +371,17 @@ class FcmHelper {
                 } else {
                     error_log("FcmHelper Batch Error ($httpCode): $errResponse");
                     if ($httpCode === 404 || strpos((string)$errResponse, 'UNREGISTERED') !== false || strpos((string)$errResponse, 'NotRegistered') !== false) {
-                        self::pruneInvalidToken($token);
+                        $invalidTokens[] = $token;
                     }
                 }
                 curl_multi_remove_handle($mh, $ch);
             }
 
             curl_multi_close($mh);
+        }
+
+        if (!empty($invalidTokens)) {
+            self::pruneInvalidTokensBatch($invalidTokens);
         }
 
         return $successfulCount;

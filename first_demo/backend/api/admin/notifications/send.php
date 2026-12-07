@@ -64,6 +64,9 @@ if (!in_array($target, $validTargets, true)) {
 $pdo = getDBConnection();
 $tokens = [];
 
+@set_time_limit(120);
+ignore_user_abort(true);
+
 try {
     // 1. Collect Customer FCM Tokens with Location Filters
     if ($target === 'customers' || $target === 'all') {
@@ -224,22 +227,19 @@ try {
         $upStmt->execute([$sentCount, $logId]);
     }
 
-    // Publish via Ably Realtime to Global Events channel
-    AblyHelper::publish('ADMIN_BROADCAST', $extraData);
-
-    // Also publish directly to individual targeted Vendor and Driver channels so online clients update immediately
+    // Publish via Ably Realtime to Global Events + targeted Vendor/Driver channels concurrently
+    $ablyChannels = [AblyHelper::getDefaultChannel()];
     if ($target === 'vendors' || $target === 'all') {
         foreach (array_unique($vendorIds) as $vId) {
-            $vChan = AblyHelper::getVendorChannel($vId);
-            AblyHelper::publish('ADMIN_BROADCAST', $extraData, $vChan);
+            $ablyChannels[] = AblyHelper::getVendorChannel($vId);
         }
     }
     if ($target === 'drivers' || $target === 'all') {
         foreach (array_unique($driverIds) as $dId) {
-            $dChan = AblyHelper::getDriverChannel($dId);
-            AblyHelper::publish('ADMIN_BROADCAST', $extraData, $dChan);
+            $ablyChannels[] = AblyHelper::getDriverChannel($dId);
         }
     }
+    AblyHelper::publishBatch('ADMIN_BROADCAST', $extraData, $ablyChannels);
 
     $filterSummary = [];
     if ($state)    $filterSummary[] = "State: $state";

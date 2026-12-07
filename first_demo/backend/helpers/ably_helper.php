@@ -150,6 +150,83 @@ class AblyHelper {
     }
 
     /**
+     * Publish an event concurrently to many Ably channels via curl_multi so bulk
+     * broadcasts never hit gateway timeouts from sequential REST round-trips.
+     */
+    public static function publishBatch(string $event, array $data, array $channels): int {
+        ini_set('display_errors', '0');
+        $channels = array_values(array_unique(array_filter($channels, fn($c) => is_string($c) && $c !== '')));
+        if (empty($channels)) {
+            return 0;
+        }
+
+        $apiKey = self::$primaryApiKey;
+        if (empty($apiKey)) {
+            $apiKey = self::$fallbackApiKey;
+        }
+        if (empty($apiKey)) {
+            return 0;
+        }
+
+        $payload = json_encode([
+            'name' => $event,
+            'data' => [
+                'event' => $event,
+                'data'  => $data,
+            ],
+        ]);
+        $headers = [
+            'Content-Type: application/json',
+            'Authorization: Basic ' . base64_encode($apiKey),
+        ];
+
+        $successCount = 0;
+        foreach (array_chunk($channels, 50) as $chunk) {
+            $mh = curl_multi_init();
+            $handles = [];
+            foreach ($chunk as $channelName) {
+                $url = "https://rest.ably.io/channels/" . urlencode($channelName) . "/messages";
+                $ch = curl_init($url);
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+                curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+                curl_multi_add_handle($mh, $ch);
+                $handles[$channelName] = $ch;
+            }
+
+            $running = null;
+            do {
+                $mrc = curl_multi_exec($mh, $running);
+            } while ($mrc == CURLM_CALL_MULTI_PERFORM);
+
+            while ($running && $mrc == CURLM_OK) {
+                if (curl_multi_select($mh, 0.05) === -1) {
+                    usleep(10000);
+                }
+                do {
+                    $mrc = curl_multi_exec($mh, $running);
+                } while ($mrc == CURLM_CALL_MULTI_PERFORM);
+            }
+
+            foreach ($handles as $ch) {
+                $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                if ($code >= 200 && $code < 300) {
+                    $successCount++;
+                }
+                curl_multi_remove_handle($mh, $ch);
+            }
+            curl_multi_close($mh);
+        }
+
+        return $successCount;
+    }
+
+    /**
      * Helper to publish vendor new order notification across vendor_{vendorId}, hotel_{hotelId}_orders, and global events channel
      */
     public static function publishVendorNewOrder($vendorId, array $data): bool {

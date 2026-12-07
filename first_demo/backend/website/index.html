@@ -625,13 +625,13 @@
           
           <!-- Left Video Column (Portrait / 9:16 Video Frame) -->
           <div class="lg:col-span-5 flex justify-center w-full">
-            <div class="relative w-full max-w-[340px] sm:max-w-[360px] pb-6 sm:pb-4">
+            <div class="relative w-full max-w-[340px] sm:max-w-[360px] p-3 pb-7 sm:p-4 sm:pb-8">
               
-              <!-- Dashed Background Border -->
-              <div class="absolute -top-4 -left-4 w-full h-[calc(100%-1.5rem)] sm:h-[calc(100%-1rem)] rounded-[32px] border-4 border-dashed border-[#FF6B00] opacity-35 z-0 pointer-events-none"></div>
+              <!-- Dashed Background Border wrapping the frame evenly on all sides -->
+              <div class="absolute inset-0 bottom-3 sm:bottom-4 rounded-[34px] border-4 border-dashed border-[#FF6B00] opacity-35 z-0 pointer-events-none"></div>
               
-              <!-- Video Player Box: Exactly 9:16 aspect ratio matching 720x1280 video -->
-              <div class="relative z-10 w-full rounded-[28px] overflow-hidden shadow-2xl border-4 border-white bg-black group" style="aspect-ratio: 9 / 16;">
+              <!-- Video Player Box: Strictly contained inside the dashed frame (9:16 aspect ratio) -->
+              <div class="relative z-10 w-full rounded-[26px] overflow-hidden shadow-2xl border-4 border-white bg-black group" style="aspect-ratio: 9 / 16;">
                 <video 
                   id="story-video"
                   src="assets/video.mp4" 
@@ -641,13 +641,13 @@
                   playsinline 
                   controls
                   preload="auto"
-                  class="w-full h-full object-contain block rounded-[24px] bg-black">
+                  class="w-full h-full object-cover block bg-black">
                   Your browser does not support the video tag.
                 </video>
               </div>
 
               <!-- Floating Badge -->
-              <div class="absolute bottom-0 -right-2 sm:-right-4 z-20 bg-[#133E1A] text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl shadow-xl flex items-center gap-3 border border-white/20">
+              <div class="absolute bottom-0 right-2 sm:right-0 z-20 bg-[#133E1A] text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl shadow-xl flex items-center gap-3 border border-white/20 max-w-[calc(100%-1rem)]">
                 <div class="w-10 h-10 rounded-full bg-[#FF6B00] text-white flex items-center justify-center shrink-0 shadow-md">
                   <i data-lucide="shield-check" class="w-5 h-5"></i>
                 </div>

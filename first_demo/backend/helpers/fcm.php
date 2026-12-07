@@ -101,6 +101,115 @@ class FcmHelper {
     }
 
     /**
+     * Builds an FCM HTTP v1 message payload.
+     *
+     * Non-order broadcasts without custom action buttons (such as daily reminders
+     * and standard admin announcements) include top-level `notification` and
+     * `android.notification` blocks so Android Play Services displays them in the
+     * system tray even when the app process is terminated on OEM devices.
+     */
+    private static function buildMessagePayload(string $title, string $body, array $data = [], ?string $token = null): array {
+        $stringData = new stdClass();
+        foreach ($data as $key => $val) {
+            $stringData->{$key} = is_scalar($val) ? (string)$val : json_encode($val);
+        }
+        $stringData->title = $title;
+        $stringData->body  = $body;
+
+        $imageUrl   = $data['image_url'] ?? $data['image'] ?? null;
+        $actionBtns = [];
+        if (!empty($data['action_buttons'])) {
+            if (is_array($data['action_buttons'])) {
+                $actionBtns = $data['action_buttons'];
+            } elseif (is_string($data['action_buttons'])) {
+                $decoded = json_decode($data['action_buttons'], true);
+                if (is_array($decoded)) {
+                    $actionBtns = $decoded;
+                }
+            }
+        }
+
+        $message = [
+            'data'    => $stringData,
+            'android' => [
+                'priority' => 'HIGH',
+                'ttl'      => '86400s',
+            ],
+            'apns' => [
+                'headers' => [
+                    'apns-priority'  => '10',
+                    'apns-push-type' => 'alert',
+                ],
+                'payload' => [
+                    'aps' => [
+                        'alert' => [
+                            'title' => $title,
+                            'body'  => $body,
+                        ],
+                        'sound'             => 'default',
+                        'badge'             => 1,
+                        'content-available' => 1,
+                        'mutable-content'   => 1,
+                    ],
+                ],
+                'fcm_options' => [
+                    'analytics_label' => 'admin_broadcast',
+                ],
+            ],
+        ];
+
+        if ($token !== null) {
+            $message['token'] = $token;
+        }
+
+        $validImageUrl = null;
+        if (!empty($imageUrl) && is_string($imageUrl)) {
+            $trimmedUrl = trim($imageUrl);
+            if (filter_var($trimmedUrl, FILTER_VALIDATE_URL) && preg_match('~^https?://~i', $trimmedUrl)) {
+                $validImageUrl = $trimmedUrl;
+            }
+        }
+
+        $isOrderPush = isset($data['order_id']) && $data['order_id'] !== '' && $data['order_id'] !== null;
+        if ($validImageUrl !== null || (!$isOrderPush && empty($actionBtns))) {
+            $message['notification'] = [
+                'title' => $title,
+                'body'  => $body,
+            ];
+            $message['android']['notification'] = [
+                'title'                   => $title,
+                'body'                    => $body,
+                'channel_id'              => 'high_importance_channel',
+                'default_sound'           => true,
+                'default_vibrate_timings' => true,
+                'notification_priority'   => 'PRIORITY_MAX',
+            ];
+        }
+
+        if ($validImageUrl !== null) {
+            $stringData->image_url                   = $validImageUrl;
+            $stringData->image                       = $validImageUrl;
+            $message['notification']['image']        = $validImageUrl;
+            $message['android']['notification']['image'] = $validImageUrl;
+            $message['apns']['fcm_options']['image'] = $validImageUrl;
+        }
+
+        // Action buttons are passed strictly via data payload (data.action_buttons)
+        // because FCM v1 android.notification does not support an 'actions' field.
+        if (!empty($actionBtns)) {
+            $stringData->action_buttons = json_encode(array_values($actionBtns));
+        }
+
+        if ($isOrderPush) {
+            $collapseKey = 'order_' . $data['order_id'];
+            $message['android']['collapse_key']             = $collapseKey;
+            $message['apns']['headers']['apns-collapse-id'] = $collapseKey;
+        }
+
+        return $message;
+    }
+
+    /**
      * Send push notification to a device token using Firebase v1 API.
      */
     public static function sendNotification(?string $token, string $title, string $body, array $data = []): bool {
@@ -117,105 +226,9 @@ class FcmHelper {
         $config = json_decode(file_get_contents($keyFile), true);
         $projectId = $config['project_id'] ?? 'vendorandcustomermess';
 
-        $stringData = new stdClass();
-        foreach ($data as $key => $val) {
-            $stringData->{$key} = is_scalar($val) ? (string)$val : json_encode($val);
-        }
-        $stringData->title = $title;
-        $stringData->body = $body;
-
-        // ── Zomato/Swiggy-style rich FCM payload ─────────────────────────────
-        $imageUrl   = $data['image_url'] ?? $data['image'] ?? null;
-        $actionBtns = [];
-        if (!empty($data['action_buttons'])) {
-            if (is_array($data['action_buttons'])) {
-                $actionBtns = $data['action_buttons'];
-            } elseif (is_string($data['action_buttons'])) {
-                $decoded = json_decode($data['action_buttons'], true);
-                if (is_array($decoded)) {
-                    $actionBtns = $decoded;
-                }
-            }
-        }
-        $clickAction  = $data['click_action'] ?? 'HOME';
-        $brandColor   = $data['brand_color'] ?? '#FF6B35';
-
         $payload = [
-            'message' => [
-                'token' => $token,
-                'data'  => $stringData,
-
-                // ── Android: Data-only high priority push (app handles display, avoids duplicate system tray popup) ───
-                'android' => [
-                    'priority' => 'HIGH',
-                    'ttl'      => '86400s',
-                ],
-
-                // ── iOS: show on lockscreen immediately ──────────────────────
-                'apns' => [
-                    'headers' => [
-                        'apns-priority'    => '10',
-                        'apns-push-type'   => 'alert',
-                    ],
-                    'payload' => [
-                        'aps' => [
-                            'alert' => [
-                                'title' => $title,
-                                'body'  => $body,
-                            ],
-                            'sound'             => 'default',
-                            'badge'             => 1,
-                            'content-available' => 1,
-                            'mutable-content'   => 1,
-                        ],
-                    ],
-                    'fcm_options' => [
-                        'analytics_label' => 'admin_broadcast',
-                    ],
-                ],
-            ]
+            'message' => self::buildMessagePayload($title, $body, $data, $token),
         ];
-
-        // ── Attach Big Picture image if a valid HTTP/HTTPS URL is provided ─
-        $validImageUrl = null;
-        if (!empty($imageUrl) && is_string($imageUrl)) {
-            $trimmedUrl = trim($imageUrl);
-            if (filter_var($trimmedUrl, FILTER_VALIDATE_URL) && preg_match('~^https?://~i', $trimmedUrl)) {
-                $validImageUrl = $trimmedUrl;
-            }
-        }
-        if ($validImageUrl) {
-            $stringData->image_url = $validImageUrl;
-            $stringData->image     = $validImageUrl;
-            $payload['message']['notification'] = [
-                'title' => $title,
-                'body'  => $body,
-                'image' => $validImageUrl,
-            ];
-            $payload['message']['android']['notification'] = [
-                'title'                   => $title,
-                'body'                    => $body,
-                'image'                   => $validImageUrl,
-                'channel_id'              => 'high_importance_channel',
-                'default_sound'           => true,
-                'default_vibrate_timings' => true,
-                'notification_priority'   => 'PRIORITY_MAX',
-            ];
-            $payload['message']['apns']['fcm_options']['image'] = $validImageUrl;
-        }
-
-        // Action buttons are passed strictly via data payload (data.action_buttons)
-        // because FCM v1 android.notification does not support an 'actions' field.
-        if (!empty($actionBtns)) {
-            $stringData->action_buttons = json_encode(array_values($actionBtns));
-        }
-
-        // ── Collapse key for same-order grouping ─────────────────────────────
-        if (isset($data['order_id'])) {
-            $collapseKey = 'order_' . $data['order_id'];
-            $payload['message']['android']['collapse_key'] = $collapseKey;
-            $payload['message']['apns']['headers']['apns-collapse-id'] = $collapseKey;
-        }
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, "https://fcm.googleapis.com/v1/projects/$projectId/messages:send");
@@ -288,96 +301,7 @@ class FcmHelper {
         $projectId = $config['project_id'] ?? 'vendorandcustomermess';
         $url = "https://fcm.googleapis.com/v1/projects/$projectId/messages:send";
 
-        $stringData = new stdClass();
-        foreach ($data as $key => $val) {
-            $stringData->{$key} = is_scalar($val) ? (string)$val : json_encode($val);
-        }
-        $stringData->title = $title;
-        $stringData->body = $body;
-
-        $imageUrl   = $data['image_url'] ?? $data['image'] ?? null;
-        $actionBtns = [];
-        if (!empty($data['action_buttons'])) {
-            if (is_array($data['action_buttons'])) {
-                $actionBtns = $data['action_buttons'];
-            } elseif (is_string($data['action_buttons'])) {
-                $decoded = json_decode($data['action_buttons'], true);
-                if (is_array($decoded)) {
-                    $actionBtns = $decoded;
-                }
-            }
-        }
-        $clickAction  = $data['click_action'] ?? 'HOME';
-        $brandColor   = $data['brand_color'] ?? '#FF6B35';
-
-        $baseMessage = [
-            'data'    => $stringData,
-            'android' => [
-                'priority' => 'HIGH',
-                'ttl'      => '86400s',
-            ],
-            'apns' => [
-                'headers' => [
-                    'apns-priority'  => '10',
-                    'apns-push-type' => 'alert',
-                ],
-                'payload' => [
-                    'aps' => [
-                        'alert' => [
-                            'title' => $title,
-                            'body'  => $body,
-                        ],
-                        'sound'             => 'default',
-                        'badge'             => 1,
-                        'content-available' => 1,
-                        'mutable-content'   => 1,
-                    ],
-                ],
-                'fcm_options' => [
-                    'analytics_label' => 'admin_broadcast',
-                ],
-            ],
-        ];
-
-        // ── Attach Big Picture image if a valid HTTP/HTTPS URL is provided ─
-        $validImageUrl = null;
-        if (!empty($imageUrl) && is_string($imageUrl)) {
-            $trimmedUrl = trim($imageUrl);
-            if (filter_var($trimmedUrl, FILTER_VALIDATE_URL) && preg_match('~^https?://~i', $trimmedUrl)) {
-                $validImageUrl = $trimmedUrl;
-            }
-        }
-        if ($validImageUrl) {
-            $baseMessage['data']->image_url = $validImageUrl;
-            $baseMessage['data']->image     = $validImageUrl;
-            $baseMessage['notification'] = [
-                'title' => $title,
-                'body'  => $body,
-                'image' => $validImageUrl,
-            ];
-            $baseMessage['android']['notification'] = [
-                'title'                   => $title,
-                'body'                    => $body,
-                'image'                   => $validImageUrl,
-                'channel_id'              => 'high_importance_channel',
-                'default_sound'           => true,
-                'default_vibrate_timings' => true,
-                'notification_priority'   => 'PRIORITY_MAX',
-            ];
-            $baseMessage['apns']['fcm_options']['image'] = $validImageUrl;
-        }
-
-        // Action buttons are passed strictly via data payload (data.action_buttons)
-        // because FCM v1 android.notification does not support an 'actions' field.
-        if (!empty($actionBtns)) {
-            $stringData->action_buttons = json_encode(array_values($actionBtns));
-        }
-
-        if (isset($data['order_id'])) {
-            $collapseKey = 'order_' . $data['order_id'];
-            $baseMessage['android']['collapse_key'] = $collapseKey;
-            $baseMessage['apns']['headers']['apns-collapse-id'] = $collapseKey;
-        }
+        $baseMessage = self::buildMessagePayload($title, $body, $data);
 
         $headers = [
             'Authorization: Bearer ' . $accessToken,

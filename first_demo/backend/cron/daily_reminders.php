@@ -10,8 +10,9 @@
  *
  * Designed for idempotent execution via GitHub Actions cron, Hostinger cron,
  * or HTTP `GET|POST /api/cron/daily-reminders`.
- * Each slot uses a 45-minute grace window and a UNIQUE (reminder_date, slot_key)
- * lock table (`daily_reminder_logs`) so notifications are never sent twice on the same day.
+ * Each slot uses a 2.5-hour (150-minute) grace window (absorbing scheduler queue delays)
+ * and a UNIQUE (reminder_date, slot_key) lock table (`daily_reminder_logs`) so notifications
+ * are never sent twice on the same day.
  */
 
 require_once __DIR__ . '/../config/database.php';
@@ -39,7 +40,7 @@ function getDailyReminderSlots(): array {
             'meal_slot'    => 'Lunch',
             'schedule_ist' => '07:30',
             'start_min'    => 7 * 60 + 30,
-            'end_min'      => 8 * 60 + 15,
+            'end_min'      => 10 * 60 + 0,
             'title'        => "Update Today's Lunch Menu",
             'body'         => 'Good morning! Please update your Lunch tiffin menu by 7:30 AM so customers can place orders on time.',
             'click_action' => 'OPEN_VENDOR_MENU',
@@ -50,7 +51,7 @@ function getDailyReminderSlots(): array {
             'meal_slot'    => 'Lunch',
             'schedule_ist' => '08:00',
             'start_min'    => 8 * 60 + 0,
-            'end_min'      => 8 * 60 + 45,
+            'end_min'      => 10 * 60 + 30,
             'title'        => 'Order Your Lunch Tiffin Now!',
             'body'         => 'Fresh Lunch menus are live! Place your Lunch order now for timely delivery.',
             'click_action' => 'OPEN_HOME',
@@ -61,7 +62,7 @@ function getDailyReminderSlots(): array {
             'meal_slot'    => 'Dinner',
             'schedule_ist' => '14:30',
             'start_min'    => 14 * 60 + 30,
-            'end_min'      => 15 * 60 + 15,
+            'end_min'      => 17 * 60 + 0,
             'title'        => "Update Today's Dinner Menu",
             'body'         => 'Afternoon reminder! Please update your Dinner tiffin menu by 2:30 PM so customers can place orders on time.',
             'click_action' => 'OPEN_VENDOR_MENU',
@@ -72,7 +73,7 @@ function getDailyReminderSlots(): array {
             'meal_slot'    => 'Dinner',
             'schedule_ist' => '15:00',
             'start_min'    => 15 * 60 + 0,
-            'end_min'      => 15 * 60 + 45,
+            'end_min'      => 17 * 60 + 30,
             'title'        => 'Order Your Dinner Tiffin Now!',
             'body'         => 'Fresh Dinner menus are ready! Place your Dinner order now before the rush.',
             'click_action' => 'OPEN_HOME',

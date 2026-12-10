@@ -20,6 +20,7 @@ const Duration _timeout = Duration(seconds: 15);
 const _kToken = 'auth_token';
 const _kRefreshToken = 'auth_refresh_token';
 const _kCustomer = 'auth_customer';
+const _kHasAddress = 'customer_has_address';
 
 /// Result wrapper returned by every auth method.
 class AuthResult {
@@ -92,6 +93,7 @@ class AuthService {
         final refreshToken = (data['refresh_token'] as String?);
         if (token.isNotEmpty) {
           await _persist(token, customer, refreshToken: refreshToken);
+          await setHasSavedAddress(false);
         }
         return AuthResult(
           success: true,
@@ -153,6 +155,7 @@ class AuthService {
         final refreshToken = (data['refresh_token'] as String?);
         if (token.isNotEmpty) {
           await _persist(token, customer, refreshToken: refreshToken);
+          await setHasSavedAddress(false);
         }
         return AuthResult(
           success: true,
@@ -185,6 +188,19 @@ class AuthService {
     await prefs.remove(_kToken);
     await prefs.remove(_kRefreshToken);
     await prefs.remove(_kCustomer);
+    await prefs.remove(_kHasAddress);
+    await prefs.remove('customer_address');
+    await prefs.remove('customer_addresses_list');
+  }
+
+  Future<void> setHasSavedAddress(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kHasAddress, value);
+  }
+
+  Future<bool?> getCachedHasSavedAddress() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kHasAddress);
   }
 
   /// Update online status (heartbeat)
@@ -390,6 +406,9 @@ class AuthService {
           final refreshToken = (data['refresh_token'] as String?);
           if (token.isNotEmpty) {
             await _persist(token, customer, refreshToken: refreshToken);
+            if (fullName != null && fullName.trim().isNotEmpty) {
+              await setHasSavedAddress(false);
+            }
           }
           return OtpVerifyResult(
             success: true,

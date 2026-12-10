@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import 'signup_screen.dart';
-import 'home_shell.dart';
+import 'customer_entry_gate.dart';
 import 'forgot_password_screen.dart';
 import 'phone_auth_screen.dart';
 
@@ -71,24 +71,26 @@ class _LoginScreenState extends State<LoginScreen>
     );
 
     if (!mounted) return;
-    setState(() => _isLoading = false);
 
     if (result.success) {
       _showSnack(
         'Welcome back, ${result.customer?.fullName ?? ''}! 👋',
         isError: false,
       );
-      await Future.delayed(const Duration(milliseconds: 500));
+      final targetScreen = await CustomerEntryGate.resolveCustomerHome();
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
+      setState(() => _isLoading = false);
+      Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
-          pageBuilder: (_, _, _) => const HomeShell(),
+          pageBuilder: (_, _, _) => targetScreen,
           transitionsBuilder: (_, anim, _, child) =>
               FadeTransition(opacity: anim, child: child),
           transitionDuration: const Duration(milliseconds: 400),
         ),
+        (route) => false,
       );
     } else {
+      setState(() => _isLoading = false);
       _showSnack(result.message, isError: true);
     }
   }

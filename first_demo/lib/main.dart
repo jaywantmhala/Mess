@@ -6,6 +6,7 @@ import 'services/meal_reminder_service.dart';
 import 'services/app_update_service.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/customer_entry_gate.dart';
 import 'utils/api_client.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -16,6 +17,9 @@ void main() async {
   await FcmService.instance.initialize();
   await MealReminderService.instance.initialize();
   final loggedIn = await AuthService.instance.isLoggedIn();
+  final cachedHasAddress = loggedIn
+      ? await AuthService.instance.getCachedHasSavedAddress()
+      : null;
 
   // Handle global unauthenticated / session expired event
   ApiClient.instance.onUnauthenticated.listen((_) async {
@@ -38,7 +42,7 @@ void main() async {
     );
   });
 
-  runApp(MyApp(loggedIn: loggedIn));
+  runApp(MyApp(loggedIn: loggedIn, cachedHasAddress: cachedHasAddress));
 
   // Check for Google Play in-app updates after UI finishes mounting
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -48,8 +52,9 @@ void main() async {
 
 class MyApp extends StatelessWidget {
   final bool loggedIn;
+  final bool? cachedHasAddress;
 
-  const MyApp({super.key, required this.loggedIn});
+  const MyApp({super.key, required this.loggedIn, this.cachedHasAddress});
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +128,9 @@ class MyApp extends StatelessWidget {
         ),
         dividerColor: const Color(0xFFE5E7EB),
       ),
-      home: loggedIn ? const HomeShell() : const WelcomeScreen(),
+      home: !loggedIn
+          ? const WelcomeScreen()
+          : (cachedHasAddress == true ? const HomeShell() : const CustomerEntryGate()),
     );
   }
 }

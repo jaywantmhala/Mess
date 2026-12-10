@@ -54,6 +54,7 @@ class AddressService {
       if (isSuccess && body['data'] != null && body['data']['address'] != null) {
         final savedAddr = AddressData.fromJson(body['data']['address'] as Map<String, dynamic>);
         await _cacheAddress(savedAddr);
+        await AuthService.instance.setHasSavedAddress(true);
         return SaveAddressResult(success: true, message: msg, address: savedAddr);
       }
 
@@ -94,6 +95,49 @@ class AddressService {
     } catch (_) {}
 
     return _readCachedAddressesList();
+  }
+
+  /// Checks whether the logged-in customer has at least one saved delivery address.
+  /// Returns `null` when offline or unreachable so existing users are not locked out.
+  Future<bool?> checkHasSavedAddress() async {
+    try {
+      String? token = await AuthService.instance.getSavedToken();
+      if (token == null || token.isEmpty) return null;
+
+      Future<http.Response> fetchWithToken(String jwt) {
+        return http.get(
+          Uri.parse(_addressUrl),
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Authorization': 'Bearer $jwt',
+          },
+        ).timeout(_timeout);
+      }
+
+      var response = await fetchWithToken(token);
+      if (response.statusCode == 401) {
+        final refreshed = await AuthService.instance.refreshAccessToken();
+        if (refreshed != null && refreshed.isNotEmpty) {
+          response = await fetchWithToken(refreshed);
+        }
+      }
+
+      if (response.statusCode != 200) return null;
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['success'] == true && body['data'] != null) {
+        final rawList = body['data']['addresses'] as List<dynamic>?;
+        if (rawList != null) {
+          final list = rawList.map((e) => AddressData.fromJson(e as Map<String, dynamic>)).toList();
+          await _cacheAddressesList(list);
+          final hasAddress = list.isNotEmpty;
+          await AuthService.instance.setHasSavedAddress(hasAddress);
+          return hasAddress;
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ── Get active address (default/first) ────────────────────────────────────
@@ -142,6 +186,7 @@ class AddressService {
             await prefs.remove(_kAddress);
           }
         }
+        await AuthService.instance.setHasSavedAddress(cachedList.isNotEmpty);
       }
       return ok;
     } catch (_) {

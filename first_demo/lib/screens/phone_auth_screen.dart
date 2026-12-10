@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
-import 'home_shell.dart';
+import 'customer_entry_gate.dart';
+import 'saved_addresses_screen.dart';
 
 class PhoneAuthScreen extends StatefulWidget {
   final String role; // 'customer' or 'vendor'
@@ -174,11 +175,17 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen>
         _animCtrl.reset();
         _animCtrl.forward();
       } else {
+        final bool justSignedUp = (_step == 3);
         _showSnack(result.message, isError: false);
-        await Future.delayed(const Duration(milliseconds: 400));
+        final Widget targetScreen = justSignedUp
+            ? const SavedAddressesScreen(requireAddress: true)
+            : await CustomerEntryGate.resolveCustomerHome();
+        if (!justSignedUp) {
+          await Future.delayed(const Duration(milliseconds: 350));
+        }
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const HomeShell()),
+          MaterialPageRoute(builder: (_) => targetScreen),
           (route) => false,
         );
       }

@@ -1,8 +1,8 @@
 // lib/screens/signup_screen.dart
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import 'home_shell.dart';
 import 'phone_auth_screen.dart';
+import 'saved_addresses_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -81,14 +81,17 @@ class _SignUpScreenState extends State<SignUpScreen>
     setState(() => _isLoading = false);
 
     if (result.success) {
-      _showSnack('Account created! Welcome, ${result.customer?.fullName ?? ''}! 🎉', isError: false);
-      await Future.delayed(const Duration(milliseconds: 500));
+      _showSnack('Account created! Please add your delivery address to continue.', isError: false);
+      await Future.delayed(const Duration(milliseconds: 400));
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(PageRouteBuilder(
-        pageBuilder: (_, _, _) => const HomeShell(),
-        transitionsBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
-        transitionDuration: const Duration(milliseconds: 400),
-      ));
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          pageBuilder: (_, _, _) => const SavedAddressesScreen(requireAddress: true),
+          transitionsBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
+          transitionDuration: const Duration(milliseconds: 400),
+        ),
+        (route) => false,
+      );
     } else {
       _showSnack(result.message, isError: true);
     }

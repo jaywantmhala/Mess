@@ -2,11 +2,19 @@
 import 'package:flutter/material.dart';
 import '../models/address_data.dart';
 import '../services/address_service.dart';
+import '../services/auth_service.dart';
 import '../utils/location_data.dart';
+import 'home_shell.dart';
 import 'select_address_screen.dart';
+import 'welcome_screen.dart';
 
 class SavedAddressesScreen extends StatefulWidget {
-  const SavedAddressesScreen({super.key});
+  final bool requireAddress;
+
+  const SavedAddressesScreen({
+    super.key,
+    this.requireAddress = false,
+  });
 
   @override
   State<SavedAddressesScreen> createState() => _SavedAddressesScreenState();
@@ -48,15 +56,63 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
 
   Future<void> _selectDefault(AddressData addr) async {
     if (addr.id == null) {
-      Navigator.pop(context, addr);
+      if (widget.requireAddress) {
+        await AddressService.instance.cacheSelectedAddress(addr);
+        await AuthService.instance.setHasSavedAddress(true);
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const HomeShell()),
+          (route) => false,
+        );
+      } else {
+        Navigator.pop(context, addr);
+      }
       return;
     }
     setState(() => _isLoading = true);
     await AddressService.instance.setDefaultAddress(addr.id!);
     final selected = addr.copyWith(isDefault: true);
     await AddressService.instance.cacheSelectedAddress(selected);
-    if (mounted) {
+    await AuthService.instance.setHasSavedAddress(true);
+    if (!mounted) return;
+    if (widget.requireAddress) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const HomeShell()),
+        (route) => false,
+      );
+    } else {
       Navigator.pop(context, selected);
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final shouldSignOut = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Delivery Address Required'),
+        content: const Text(
+          'Please add at least one delivery address to continue to Hungrily Foods, or sign out to switch accounts.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay', style: TextStyle(color: _brandOrange, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sign Out', style: TextStyle(color: _redDark, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (shouldSignOut == true && mounted) {
+      await AuthService.instance.logout();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+        (route) => false,
+      );
     }
   }
 
@@ -606,8 +662,22 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
   Future<void> _openAddressForm({AddressData? editAddress, AddressData? pickedMapAddress}) async {
     await LocationData.loadFromJson();
     AddressData initial = editAddress ?? pickedMapAddress ?? const AddressData(fullAddress: '');
-    final nameCtrl = TextEditingController(text: initial.name);
-    final mobileCtrl = TextEditingController(text: initial.mobileNumber);
+    String prefillName = initial.name;
+    String prefillPhone = initial.mobileNumber;
+    if (editAddress == null && (prefillName.trim().isEmpty || prefillPhone.trim().isEmpty)) {
+      final customer = await AuthService.instance.getSavedCustomer();
+      if (!mounted) return;
+      if (customer != null) {
+        if (prefillName.trim().isEmpty && customer.fullName.trim().isNotEmpty) {
+          prefillName = customer.fullName.trim();
+        }
+        if (prefillPhone.trim().isEmpty && (customer.phoneNumber ?? '').trim().isNotEmpty) {
+          prefillPhone = customer.phoneNumber!.trim();
+        }
+      }
+    }
+    final nameCtrl = TextEditingController(text: prefillName);
+    final mobileCtrl = TextEditingController(text: prefillPhone);
     final houseCtrl = TextEditingController(text: initial.houseNo);
     final fullAddrCtrl = TextEditingController(text: initial.fullAddress);
     final landmarkCtrl = TextEditingController(text: initial.landmark);
@@ -659,14 +729,15 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
     }
 
     String? formErrorMessage;
+    if (!mounted) return;
 
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final keyboardPad = MediaQuery.of(context).viewInsets.bottom;
+        builder: (_, setModalState) {
+          final keyboardPad = MediaQuery.of(ctx).viewInsets.bottom;
           return Container(
             padding: EdgeInsets.fromLTRB(20, 16, 20, keyboardPad + 20),
             decoration: const BoxDecoration(
@@ -1200,6 +1271,7 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                             ? areaCtrl.text.trim()
                             : (selectedArea?.trim() ?? initial.area);
 
+                        final bool makeDefault = editAddress?.isDefault ?? (widget.requireAddress || _addresses.isEmpty);
                         final newAddr = AddressData(
                           id: editAddress?.id,
                           name: nameCtrl.text.trim(),
@@ -1217,11 +1289,18 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                           pincode: initial.pincode,
                           latitude: initial.latitude,
                           longitude: initial.longitude,
-                          isDefault: editAddress?.isDefault ?? false,
+                          isDefault: makeDefault,
                         );
 
                         final res = await AddressService.instance.saveAddress(newAddr);
                         if (res.success) {
+                          final saved = res.address ?? newAddr;
+                          if (makeDefault) {
+                            await AddressService.instance.cacheSelectedAddress(saved.copyWith(isDefault: true));
+                            if (saved.id != null) {
+                              await AddressService.instance.setDefaultAddress(saved.id!);
+                            }
+                          }
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
@@ -1233,7 +1312,14 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                             Navigator.pop(ctx);
                           }
                           if (mounted) {
-                            _loadAddresses();
+                            if (widget.requireAddress) {
+                              Navigator.of(context).pushAndRemoveUntil(
+                                MaterialPageRoute(builder: (_) => const HomeShell()),
+                                (route) => false,
+                              );
+                            } else {
+                              _loadAddresses();
+                            }
                           }
                         } else {
                           setModalState(() {
@@ -1266,7 +1352,14 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
     final mq = MediaQuery.of(context);
     final isWide = mq.size.width > 600;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !widget.requireAddress,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && widget.requireAddress) {
+          _confirmSignOut();
+        }
+      },
+      child: Scaffold(
       backgroundColor: _bgWarm,
       body: SafeArea(
         child: Center(
@@ -1282,66 +1375,109 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                     children: [
                       Row(
                         children: [
-                          GestureDetector(
-                            onTap: () => Navigator.pop(context),
-                            child: const Icon(Icons.chevron_left_rounded, color: _ink, size: 28),
-                          ),
-                          const SizedBox(width: 8),
+                          if (!widget.requireAddress) ...[
+                            GestureDetector(
+                              onTap: () => Navigator.pop(context),
+                              child: const Icon(Icons.chevron_left_rounded, color: _ink, size: 28),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
+                            children: [
                               Text(
-                                'Saved Addresses',
-                                style: TextStyle(
+                                widget.requireAddress ? 'Add Delivery Address' : 'Saved Addresses',
+                                style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
                                   color: _ink,
                                 ),
                               ),
                               Text(
-                                'Select or manage your locations',
-                                style: TextStyle(fontSize: 12, color: _greySub),
+                                widget.requireAddress
+                                    ? 'Required to continue to Hungrily Foods'
+                                    : 'Select or manage your locations',
+                                style: const TextStyle(fontSize: 12, color: _greySub),
                               ),
                             ],
                           ),
                         ],
                       ),
-                      GestureDetector(
-                        onTap: () async {
-                          final picked = await Navigator.push<AddressData>(
-                            context,
-                            MaterialPageRoute(builder: (_) => const SelectAddressScreen()),
-                          );
-                          if (picked != null) {
-                            _openAddressForm(pickedMapAddress: picked);
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: _brandOrange.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _brandOrange.withOpacity(0.3)),
-                          ),
-                          child: Row(
-                            children: const [
-                              Icon(Icons.add_location_alt_rounded, size: 16, color: _brandOrange),
-                              SizedBox(width: 4),
-                              Text(
-                                'Add New',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: _brandOrange,
-                                ),
+                      Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () async {
+                              final picked = await Navigator.push<AddressData>(
+                                context,
+                                MaterialPageRoute(builder: (_) => const SelectAddressScreen()),
+                              );
+                              if (picked != null) {
+                                _openAddressForm(pickedMapAddress: picked);
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: _brandOrange.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: _brandOrange.withOpacity(0.3)),
                               ),
-                            ],
+                              child: Row(
+                                children: const [
+                                  Icon(Icons.add_location_alt_rounded, size: 16, color: _brandOrange),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Add New',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: _brandOrange,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
+                          if (widget.requireAddress) ...[
+                            const SizedBox(width: 6),
+                            IconButton(
+                              onPressed: _confirmSignOut,
+                              icon: const Icon(Icons.logout_rounded, color: _greySub, size: 20),
+                              tooltip: 'Sign out',
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),
                 ),
+                if (widget.requireAddress)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4EC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _brandOrange.withOpacity(0.3)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.location_on_rounded, color: _brandOrange, size: 18),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Add your delivery address to discover nearby kitchens and unlock the home screen.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: _ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 const Divider(height: 1, color: _cardBorder),
 
                 // ── Addresses List ────────────────────────────────────────────
@@ -1382,6 +1518,15 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                     ),
                                   ),
+                                  const SizedBox(height: 8),
+                                  TextButton.icon(
+                                    onPressed: () => _openAddressForm(),
+                                    icon: const Icon(Icons.edit_location_alt_outlined, size: 18, color: _brandOrange),
+                                    label: const Text(
+                                      'Or Enter Address Manually',
+                                      style: TextStyle(color: _brandOrange, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
                                 ],
                               ),
                             )
@@ -1394,11 +1539,35 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                               },
                             ),
                 ),
+                if (widget.requireAddress && !_isLoading && _addresses.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          final def = _addresses.firstWhere((a) => a.isDefault, orElse: () => _addresses.first);
+                          _selectDefault(def);
+                        },
+                        icon: const Icon(Icons.check_circle_outline_rounded, color: Colors.white),
+                        label: const Text(
+                          'Continue to Home Screen',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _brandOrange,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
         ),
       ),
+    ),
     );
   }
 

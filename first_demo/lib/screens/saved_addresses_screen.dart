@@ -1521,7 +1521,7 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                                   const SizedBox(height: 8),
                                   TextButton.icon(
                                     onPressed: () => _openAddressForm(),
-                                    icon: const Icon(Icons.edit_location_alt_outlined, size: 18, color: _brandOrange),
+                                    icon: const Icon(Icons.location_on_outlined, size: 18, color: _brandOrange),
                                     label: const Text(
                                       'Or Enter Address Manually',
                                       style: TextStyle(color: _brandOrange, fontWeight: FontWeight.w700),

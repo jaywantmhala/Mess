@@ -112,4 +112,6 @@ jobs:
 
       - name: Summary
         if: steps.gate.outputs.should_run == 'true'
-        run: echo "Deployed Vendor App OTA Patch #${{ steps.patch.outputs.patch-number }}"
+        env:
+          PATCH_NUM: ${{ steps.patch.outputs.patch-number }}
+        run: echo "Deployed Vendor App OTA Patch #${PATCH_NUM:-published}"

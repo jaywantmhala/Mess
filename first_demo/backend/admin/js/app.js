@@ -8843,7 +8843,7 @@ LIVE WHATSAPP PREVIEW
         } catch (error) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="13" class="text-center text-danger" style="padding: 24px;">
+                    <td colspan="8" class="text-center text-danger" style="padding: 24px;">
                         Failed to load delivery drivers: ${error.message}
                     </td>
                 </tr>

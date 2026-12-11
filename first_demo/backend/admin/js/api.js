@@ -207,7 +207,7 @@ class ApiService {
 
     /* ── Delivery Drivers Management ─────────────────────────────────────── */
 
-    async getDrivers({ search = '', status = 'all', sort = 'newest', date = '', vendor_id = 0, country = '', state = '', district = '', taluka = '', page = 1, limit = 10 } = {}) {
+    async getDrivers({ search = '', status = 'all', sort = 'newest', date = '', vendor_id = 0, country = '', state = '', district = '', taluka = '', region = '', area = '', page = 1, limit = 10 } = {}) {
         const queryParams = { search, status, sort, page, limit };
         if (date) queryParams.date = date;
         if (vendor_id) queryParams.vendor_id = vendor_id;
@@ -241,8 +241,6 @@ class ApiService {
         if (state && state !== 'all')     queryParams.state = state;
         if (district && district !== 'all') queryParams.district = district;
         if (taluka && taluka !== 'all')   queryParams.taluka = taluka;
-        if (region && region !== 'all')   queryParams.region = region;
-        if (area && area !== 'all')       queryParams.area = area;
         if (region && region !== 'all')   queryParams.region = region;
         if (area && area !== 'all')       queryParams.area = area;
         const params = new URLSearchParams(queryParams);

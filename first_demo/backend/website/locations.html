@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hungrily Expansion Journey – Live &amp; Upcoming Cities</title>
+  <meta name="description" content="Explore Hungrily's city-by-city expansion journey: Unlocked &amp; Live in Ahilyanagar and Pune, with Mumbai, Bengaluru, Nashik, Chhatrapati Sambhajinagar &amp; Nagpur up next." />
+  <link rel="icon" type="image/png" href="assets/hungrily-logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,800,900&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brandOrange: { DEFAULT: '#FF6B00', hover: '#E05D00', light: '#FFF0E5' },
+            brandGreen: { DEFAULT: '#133E1A', hover: '#1B5422', darker: '#0A250F' },
+            heroBg: { DEFAULT: '#FAF4EB', surface: '#F4ECD9' }
+          },
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'sans-serif'],
+            serif: ['"Bricolage Grotesque"', 'sans-serif'],
+            sans: ['"Satoshi"', '"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(10, 37, 15, 0.78);
+      backdrop-filter: blur(8px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .hidden-modal { display: none !important; }
+  </style>
+</head>
+<body class="bg-[#FAF4EB] text-[#133E1A] font-sans antialiased overflow-x-hidden">
+
+  <!-- STICKY HEADER -->
+  <header class="fixed top-0 left-0 right-0 z-[900] bg-[#FAF4EB]/92 backdrop-blur-md py-2.5 border-b border-black/5">
+    <div class="max-w-[1280px] mx-auto px-6 lg:px-12 flex items-center justify-between">
+      <a href="index.html" class="flex items-center gap-3 no-underline shrink-0" aria-label="Hungrily Home">
+        <img src="assets/hungrily-logo.png" alt="Hungrily Logo" style="width: 48px; height: 48px;" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain drop-shadow-sm shrink-0" />
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-[#133E1A]">
+        <a href="index.html#home" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Home</a>
+        <a href="index.html#about-us" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">About Us</a>
+        <a href="locations.html" class="relative py-1 text-[#133E1A] font-bold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2.5px] after:bg-[#FF6B00] after:rounded-full no-underline">Locations</a>
+        <a href="careers.html" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Careers</a>
+        <a href="vendor.html" class="py-1 text-[#FF6B00] font-extrabold hover:text-[#E05D00] transition-colors no-underline flex items-center gap-1">
+          <span class="px-2 py-0.5 bg-[#FF6B00]/10 text-[#FF6B00] text-xs font-bold rounded-full border border-[#FF6B00]/20">Partner</span> Vendor
+        </a>
+        <a href="index.html#contact" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Contact Us</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <a href="https://play.google.com/store/apps/details?id=com.zenqube.hungrilyfoods" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 bg-[#133E1A] text-white font-bold text-xs sm:text-sm rounded-full shadow-md hover:bg-[#1B5422] transition-all flex items-center gap-1.5 no-underline">
+          <span>Get App</span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-white"></i>
+        </a>
+        <button onclick="toggleMobileMenu()" class="md:hidden p-1.5 text-[#133E1A] bg-transparent border-0 cursor-pointer" aria-label="Menu">
+          <i data-lucide="menu" class="w-7 h-7"></i>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-drawer" class="hidden absolute top-full left-0 right-0 bg-[#FAF4EB] border-b-2 border-[#FF6B00] p-6 shadow-2xl flex flex-col gap-3">
+      <a href="index.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Home</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="locations.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Locations Journey</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="careers.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Careers &amp; Open Jobs</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="vendor.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Partner as Vendor</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="index.html#contact" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base no-underline">
+        <span>Contact Us</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="pt-28 sm:pt-32 pb-12 bg-gradient-to-b from-[#FAF4EB] to-[#F4ECD9]">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div class="max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-600/12 border border-emerald-600/25 text-emerald-800 text-xs font-extrabold uppercase tracking-wider mb-4">
+              <i data-lucide="compass" class="w-4 h-4"></i>
+              <span>Expansion Roadmap &bull; City Journey</span>
+            </div>
+            <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl font-extrabold text-[#133E1A] leading-[1.08] mb-4">
+              Every City Is a <span class="text-[#FF6B00]">New Milestone</span>
+            </h1>
+            <p class="text-base sm:text-lg text-[#133E1A]/80 font-medium leading-relaxed">
+              We started in <strong>Ahilyanagar</strong>, unlocked <strong>Pune</strong>, and are now preparing to unlock <strong>Mumbai</strong>, <strong>Bengaluru</strong>, and upcoming hubs across India. See what's live today and what's next on our journey map.
+            </p>
+          </div>
+
+          <!-- Status Counters -->
+          <div class="grid grid-cols-2 gap-4 shrink-0">
+            <div class="bg-white rounded-2xl p-5 border-2 border-emerald-500/40 shadow-sm">
+              <div class="flex items-center gap-2 text-emerald-700 text-xs font-extrabold uppercase">
+                <i data-lucide="unlock" class="w-4 h-4"></i>
+                <span>Unlocked Now</span>
+              </div>
+              <div class="text-3xl font-black text-[#133E1A] mt-1">2 Cities</div>
+              <div class="text-xs font-semibold text-[#133E1A]/65 mt-0.5">Ahilyanagar &amp; Pune</div>
+            </div>
+            <div class="bg-white/85 rounded-2xl p-5 border-2 border-dashed border-[#133E1A]/20 shadow-sm">
+              <div class="flex items-center gap-2 text-[#FF6B00] text-xs font-extrabold uppercase">
+                <i data-lucide="lock" class="w-4 h-4"></i>
+                <span>Locked / Next</span>
+              </div>
+              <div class="text-3xl font-black text-[#133E1A] mt-1">5 Cities</div>
+              <div class="text-xs font-semibold text-[#133E1A]/65 mt-0.5">Mumbai, Bengaluru &amp; more</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Journey Filter Bar -->
+        <div class="flex flex-wrap items-center gap-2.5 mt-9">
+          <button data-loc-filter="all" onclick="setJourneyFilter('all')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-[#133E1A] text-white border-0 cursor-pointer">Full Journey (7)</button>
+          <button data-loc-filter="unlocked" onclick="setJourneyFilter('unlocked')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-emerald-800 border border-emerald-500/30 cursor-pointer flex items-center gap-1.5">
+            <i data-lucide="unlock" class="w-3.5 h-3.5"></i> Unlocked &amp; Live (2)
+          </button>
+          <button data-loc-filter="locked" onclick="setJourneyFilter('locked')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-[#133E1A]/80 border border-[#133E1A]/15 cursor-pointer flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i> Locked / Upcoming (5)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- JOURNEY TIMELINE -->
+    <section class="py-12 sm:py-16 bg-[#FAF4EB]">
+      <div class="max-w-[1040px] mx-auto px-6 lg:px-10">
+        <div id="journey-timeline" class="relative space-y-6"></div>
+      </div>
+    </section>
+
+    <!-- PARTNER / EXPANSION CALLOUT -->
+    <section class="py-12 bg-[#133E1A] text-white">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div>
+          <h3 class="font-serif text-2xl sm:text-3xl font-extrabold mb-2">Want Hungrily to unlock your city faster?</h3>
+          <p class="text-sm text-white/80 font-medium">Request launch notifications for your locality or partner your cloud kitchen before public launch.</p>
+        </div>
+        <div class="flex flex-wrap gap-3 shrink-0">
+          <button onclick="openWaitlistModal('Your City')" class="px-6 py-3 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-sm rounded-full border-0 cursor-pointer flex items-center gap-2">
+            <i data-lucide="bell-ring" class="w-4 h-4"></i>
+            <span>Request My City</span>
+          </button>
+          <a href="careers.html" class="px-6 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-sm rounded-full no-underline flex items-center gap-2">
+            <i data-lucide="briefcase" class="w-4 h-4"></i>
+            <span>Join Expansion Team</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-[#0D2E13] text-white/90 py-5 text-xs sm:text-sm font-medium">
+    <div class="max-w-[1280px] mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left">
+      <div>© 2025 Hungrily – Meals on Wheels. All rights reserved. <span class="text-amber-200 font-semibold">Developed by zenqubesolutions</span></div>
+      <div class="flex items-center gap-5 flex-wrap justify-center font-semibold text-white/80">
+        <a href="index.html" class="hover:text-white no-underline">Home</a>
+        <a href="locations.html" class="text-amber-300 no-underline">Locations</a>
+        <a href="careers.html" class="hover:text-white no-underline">Careers</a>
+        <a href="vendor.html" class="hover:text-white no-underline">Vendor Partner</a>
+        <a href="privacy-policy.html" class="hover:text-white no-underline">Privacy</a>
+        <a href="terms-and-conditions.html" class="hover:text-white no-underline">Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- CITY WAITLIST MODAL -->
+  <div id="waitlist-modal" class="modal-overlay hidden-modal" onclick="closeWaitlistModal()">
+    <div class="bg-[#FAF4EB] rounded-3xl max-w-[480px] w-full p-6 sm:p-8 relative shadow-2xl border-2 border-[#FF6B00]" onclick="event.stopPropagation()">
+      <button onclick="closeWaitlistModal()" class="absolute top-5 right-5 p-2 rounded-full bg-[#133E1A]/10 text-[#133E1A] hover:bg-[#133E1A]/20 border-0 cursor-pointer" aria-label="Close">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6B00]/12 text-[#FF6B00] text-xs font-extrabold mb-2">
+        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+        <span>Locked City Waitlist</span>
+      </div>
+      <h3 id="waitlist-city-title" class="font-serif text-2xl font-extrabold text-[#133E1A] mb-1">Unlock Notification</h3>
+      <p class="text-xs sm:text-sm text-[#133E1A]/75 mb-5">Leave your details and get notified first when Hungrily goes live in this city.</p>
+
+      <div id="waitlist-success" class="hidden bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-5 text-center">
+        <i data-lucide="check-circle-2" class="w-10 h-10 text-emerald-600 mx-auto mb-2"></i>
+        <h4 class="font-serif text-xl font-extrabold text-[#133E1A]">You're On the Waitlist!</h4>
+        <p id="waitlist-success-msg" class="text-xs sm:text-sm text-[#133E1A]/80 mt-1"></p>
+      </div>
+
+      <form id="waitlist-form" onsubmit="submitWaitlist(event)" class="space-y-3">
+        <input type="hidden" id="wl-city" value="" />
+        <div>
+          <label class="block text-xs font-bold text-[#133E1A] mb-1">Full Name *</label>
+          <input id="wl-name" type="text" required placeholder="Your name" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#133E1A] mb-1">Phone / WhatsApp *</label>
+          <input id="wl-phone" type="tel" required placeholder="+91 98765 43210" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#133E1A] mb-1">Locality / Area *</label>
+          <input id="wl-area" type="text" required placeholder="e.g. Andheri West, HSR Layout" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#133E1A] mb-1">Interest Type</label>
+          <select id="wl-type" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm font-semibold outline-none focus:border-[#FF6B00]">
+            <option value="Daily Tiffin Customer">I want Daily Tiffin Delivery</option>
+            <option value="Kitchen / Vendor Partner">I run a Kitchen / Mess &amp; want to Partner</option>
+            <option value="Delivery Captain">I want to join as Delivery Captain</option>
+          </select>
+        </div>
+        <button id="wl-submit-btn" type="submit" class="w-full py-3.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-sm rounded-xl shadow-md border-0 cursor-pointer">
+          Notify Me When Unlocked
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const LIVE_PROD_API_BASE = 'https://hungrilyfoods.com/api';
+
+    const JOURNEY_CITIES = [
+      {
+        step: '01',
+        name: 'Ahilyanagar (Ahmednagar)',
+        state: 'Maharashtra',
+        unlocked: true,
+        chapter: 'Chapter 1 · Founding City',
+        headline: 'Where the Hungrily Journey Began',
+        description: 'Our first city unlocked! Launched to solve everyday homemade meals for students, professionals, and industrial belt workers across Ahilyanagar.',
+        zones: ['Nagapur', 'MIDC', 'Savedi', 'Kedgaon', 'Station Road'],
+        readiness: 100,
+        readinessLabel: 'Unlocked & Serving Daily',
+        actionLabel: 'Order Tiffin Plans',
+        actionHref: 'index.html#tiffin-plans'
+      },
+      {
+        step: '02',
+        name: 'Pune',
+        state: 'Maharashtra',
+        unlocked: true,
+        chapter: 'Chapter 2 · Major Hub Unlocked',
+        headline: 'Scaled Across PMC & PCMC Kitchen Corridors',
+        description: 'Expanded next into Pune with verified home chefs and cloud kitchens serving daily Lunch & Dinner subscriptions across IT parks and college hubs.',
+        zones: ['Kothrud', 'Hinjewadi', 'Wakad', 'Baner', 'Karve Nagar', 'PCMC'],
+        readiness: 100,
+        readinessLabel: 'Unlocked & Serving Daily',
+        actionLabel: 'Explore Pune Plans',
+        actionHref: 'index.html#tiffin-plans'
+      },
+      {
+        step: '03',
+        name: 'Mumbai',
+        state: 'Maharashtra',
+        unlocked: false,
+        chapter: 'Chapter 3 · Next Mega Metro',
+        headline: 'Locked — Kitchen Network & Logistics Onboarding',
+        description: 'Bringing reliable homestyle dabba-style subscriptions to Mumbai offices, hostels, and suburban corridors with real-time tracking.',
+        zones: ['Andheri', 'Powai', 'BKC', 'Lower Parel', 'Thane', 'Navi Mumbai'],
+        readiness: 65,
+        readinessLabel: 'Locked · Launching Soon (65% Ready)'
+      },
+      {
+        step: '04',
+        name: 'Bengaluru',
+        state: 'Karnataka',
+        unlocked: false,
+        chapter: 'Chapter 4 · Tech & Startup Capital',
+        headline: 'Locked — South India Flagship Expansion',
+        description: 'Targeted next for Bengaluru tech corridors and PG clusters needing affordable, nutritious everyday North & South Indian homestyle meals.',
+        zones: ['Koramangala', 'HSR Layout', 'Indiranagar', 'Whitefield', 'Electronic City'],
+        readiness: 45,
+        readinessLabel: 'Locked · Pre-Launch Mapping (45% Ready)'
+      },
+      {
+        step: '05',
+        name: 'Nashik',
+        state: 'Maharashtra',
+        unlocked: false,
+        chapter: 'Chapter 5 · North Maharashtra Growth',
+        headline: 'Locked — Student & Industrial Expansion',
+        description: 'Planned rollout across educational zones and industrial hubs with vetted local home kitchens and dedicated fleet routes.',
+        zones: ['College Road', 'Gangapur Road', 'CIDCO', 'Satpur MIDC'],
+        readiness: 30,
+        readinessLabel: 'Locked · Partner Waitlist Open (30% Ready)'
+      },
+      {
+        step: '06',
+        name: 'Chhatrapati Sambhajinagar',
+        state: 'Maharashtra',
+        unlocked: false,
+        chapter: 'Chapter 6 · Marathwada Hub',
+        headline: 'Locked — Regional Tiffin Corridor',
+        description: 'Expanding nutritious meal plans to university hostels, coaching centers, and Waluj MIDC manufacturing professionals.',
+        zones: ['CIDCO', 'Osmanpura', 'Waluj MIDC', 'Kranti Chowk'],
+        readiness: 20,
+        readinessLabel: 'Locked · Upcoming Roadmap (20% Ready)'
+      },
+      {
+        step: '07',
+        name: 'Nagpur',
+        state: 'Maharashtra',
+        unlocked: false,
+        chapter: 'Chapter 7 · Vidarbha & Central India',
+        headline: 'Locked — Central India Expansion',
+        description: 'Future milestone connecting local kitchens across Nagpur IT parks, medical campuses, and student neighborhoods.',
+        zones: ['Dharampeth', 'Sitabuldi', 'MIHAN', 'Civil Lines'],
+        readiness: 15,
+        readinessLabel: 'Locked · Planned Milestone (15% Ready)'
+      }
+    ];
+
+    let activeFilter = 'all';
+
+    function toggleMobileMenu() {
+      document.getElementById('mobile-drawer').classList.toggle('hidden');
+    }
+
+    function setJourneyFilter(filter) {
+      activeFilter = filter;
+      document.querySelectorAll('.loc-filter-btn').forEach(btn => {
+        const isCurrent = btn.getAttribute('data-loc-filter') === filter;
+        btn.className = isCurrent
+          ? 'loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-[#133E1A] text-white border-0 cursor-pointer flex items-center gap-1.5'
+          : 'loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-[#133E1A]/80 border border-[#133E1A]/15 cursor-pointer flex items-center gap-1.5';
+      });
+      renderJourney();
+    }
+
+    function renderJourney() {
+      const container = document.getElementById('journey-timeline');
+      const items = JOURNEY_CITIES.filter(c => {
+        if (activeFilter === 'unlocked') return c.unlocked;
+        if (activeFilter === 'locked') return !c.unlocked;
+        return true;
+      });
+
+      let dividerInserted = false;
+      container.innerHTML = items.map((c, idx) => {
+        const showDivider = activeFilter === 'all' && !c.unlocked && !dividerInserted;
+        if (showDivider) dividerInserted = true;
+
+        const dividerHtml = showDivider ? `
+          <div class="flex items-center gap-4 py-3">
+            <div class="h-px flex-1 border-t-2 border-dashed border-[#133E1A]/20"></div>
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#133E1A] text-white text-xs font-extrabold uppercase tracking-wider shadow">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
+              <span>Upcoming Locked Milestones</span>
+            </div>
+            <div class="h-px flex-1 border-t-2 border-dashed border-[#133E1A]/20"></div>
+          </div>
+        ` : '';
+
+        if (c.unlocked) {
+          return dividerHtml + `
+            <div class="relative flex gap-4 sm:gap-6 items-stretch">
+              <div class="flex flex-col items-center">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-black text-base flex items-center justify-center shadow-lg shrink-0 border-4 border-white">
+                  ${c.step}
+                </div>
+                ${idx < items.length - 1 ? '<div class="w-1 flex-1 bg-gradient-to-b from-emerald-500 to-emerald-200 rounded-full my-1.5"></div>' : ''}
+              </div>
+              <div class="flex-1 bg-white rounded-3xl p-6 sm:p-7 border-2 border-emerald-500/45 shadow-md">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">${c.chapter}</span>
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                    <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                    <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
+                    <span>UNLOCKED &bull; LIVE</span>
+                  </span>
+                </div>
+                <h2 class="font-serif text-2xl sm:text-3xl font-extrabold text-[#133E1A]">${c.name} <span class="text-sm font-bold text-[#133E1A]/55">(${c.state})</span></h2>
+                <p class="text-xs sm:text-sm font-bold text-[#FF6B00] mt-1 mb-2">${c.headline}</p>
+                <p class="text-xs sm:text-sm text-[#133E1A]/80 leading-relaxed mb-4">${c.description}</p>
+                <div class="flex flex-wrap gap-2 mb-5">
+                  ${c.zones.map(z => `<span class="px-3 py-1 rounded-full bg-[#FAF4EB] border border-[#133E1A]/12 text-xs font-bold text-[#133E1A]">${z}</span>`).join('')}
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#133E1A]/10">
+                  <span class="text-xs font-extrabold text-emerald-700">${c.readinessLabel}</span>
+                  <div class="flex gap-2.5 flex-wrap">
+                    <a href="${c.actionHref}" class="px-5 py-2.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-xs rounded-full no-underline flex items-center gap-1.5">
+                      <span>${c.actionLabel}</span>
+                      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </a>
+                    <a href="vendor.html" class="px-4 py-2.5 bg-[#133E1A]/8 hover:bg-[#133E1A]/15 text-[#133E1A] font-bold text-xs rounded-full no-underline">Partner Kitchen</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        return dividerHtml + `
+          <div class="relative flex gap-4 sm:gap-6 items-stretch">
+            <div class="flex flex-col items-center">
+              <div class="w-12 h-12 rounded-2xl bg-[#E7DFD1] text-[#133E1A]/65 font-black text-base flex items-center justify-center shadow-sm shrink-0 border-4 border-[#FAF4EB]">
+                <i data-lucide="lock" class="w-5 h-5"></i>
+              </div>
+              ${idx < items.length - 1 ? '<div class="w-0.5 flex-1 border-l-2 border-dashed border-[#133E1A]/20 my-1.5"></div>' : ''}
+            </div>
+            <div class="flex-1 bg-white/75 rounded-3xl p-6 sm:p-7 border-2 border-dashed border-[#133E1A]/20 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-[#133E1A]/55">Step ${c.step} &bull; ${c.chapter}</span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#133E1A]/10 text-[#133E1A]/75 text-xs font-extrabold">
+                  <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
+                  <span>LOCKED &bull; UPCOMING</span>
+                </span>
+              </div>
+              <h2 class="font-serif text-2xl sm:text-3xl font-extrabold text-[#133E1A]/90">${c.name} <span class="text-sm font-bold text-[#133E1A]/50">(${c.state})</span></h2>
+              <p class="text-xs sm:text-sm font-bold text-[#FF6B00]/90 mt-1 mb-2">${c.headline}</p>
+              <p class="text-xs sm:text-sm text-[#133E1A]/70 leading-relaxed mb-4">${c.description}</p>
+              <div class="flex flex-wrap gap-2 mb-4">
+                ${c.zones.map(z => `<span class="px-3 py-1 rounded-full bg-[#FAF4EB]/80 border border-[#133E1A]/10 text-xs font-semibold text-[#133E1A]/70">${z}</span>`).join('')}
+              </div>
+              <div class="mb-4">
+                <div class="flex justify-between text-[0.72rem] font-extrabold text-[#133E1A]/70 mb-1.5">
+                  <span>${c.readinessLabel}</span>
+                  <span>${c.readiness}%</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-[#133E1A]/10 overflow-hidden">
+                  <div class="h-full bg-[#FF6B00] rounded-full" style="width: ${c.readiness}%"></div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#133E1A]/10">
+                <span class="text-xs font-semibold text-[#133E1A]/60">Not launched here yet</span>
+                <button onclick="openWaitlistModal('${c.name}')" class="px-5 py-2.5 bg-[#133E1A] hover:bg-[#FF6B00] text-white font-extrabold text-xs rounded-full border-0 cursor-pointer transition-colors flex items-center gap-1.5">
+                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+                  <span>Notify Me When Unlocked</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function openWaitlistModal(cityName) {
+      document.getElementById('waitlist-form').classList.remove('hidden');
+      document.getElementById('waitlist-success').classList.add('hidden');
+      document.getElementById('waitlist-form').reset();
+      document.getElementById('wl-city').value = cityName;
+      document.getElementById('waitlist-city-title').textContent = `Unlock Alert: ${cityName}`;
+      document.getElementById('waitlist-modal').classList.remove('hidden-modal');
+      document.body.style.overflow = 'hidden';
+      lucide.createIcons();
+    }
+
+    function closeWaitlistModal() {
+      document.getElementById('waitlist-modal').classList.add('hidden-modal');
+      document.body.style.overflow = 'auto';
+    }
+
+    async function submitWaitlist(e) {
+      e.preventDefault();
+      const btn = document.getElementById('wl-submit-btn');
+      const city = document.getElementById('wl-city').value || 'Upcoming City';
+      const name = document.getElementById('wl-name').value.trim();
+      const phone = document.getElementById('wl-phone').value.trim();
+      const area = document.getElementById('wl-area').value.trim();
+      const type = document.getElementById('wl-type').value;
+
+      btn.disabled = true;
+      btn.textContent = 'Saving Request...';
+
+      try {
+        const res = await fetch(`${LIVE_PROD_API_BASE}/enquiries/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            name,
+            phone,
+            state: city === 'Bengaluru' ? 'Karnataka' : 'Maharashtra',
+            district: city,
+            taluka: city,
+            area: `${area} (${city} Waitlist)`,
+            notes: `Upcoming City Waitlist: ${city} | Role: ${type}`
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Could not save waitlist');
+        }
+        document.getElementById('waitlist-form').classList.add('hidden');
+        document.getElementById('waitlist-success').classList.remove('hidden');
+        document.getElementById('waitlist-success-msg').innerHTML =
+          `Thanks <strong>${name}</strong>! We'll alert you on <strong>${phone}</strong> as soon as <strong>${city}</strong> unlocks.`;
+        lucide.createIcons();
+      } catch (err) {
+        alert('Could not save request: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Notify Me When Unlocked';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', renderJourney);
+  </script>
+</body>
+</html>

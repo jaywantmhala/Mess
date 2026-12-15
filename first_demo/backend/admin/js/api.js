@@ -668,6 +668,13 @@ class ApiService {
         });
     }
 
+    async getDeliveryTrackingDrivers(params = {}) {
+        const query = new URLSearchParams(params).toString();
+        return await this.request(`/admin/delivery_tracking/drivers.php?${query}`, {
+            method: 'GET'
+        });
+    }
+
     /* ── Website Inquiries ─────────────────────────────────────────────────── */
 
     async getEnquiries(params = {}) {

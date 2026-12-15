@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Careers at Hungrily – Join Our Mission | Tiffin &amp; Food Delivery Jobs</title>
+  <meta name="description" content="Explore open jobs at Hungrily Foods across Engineering, Operations, Delivery Fleet, Vendor Partnerships, and Marketing in Pune, Ahilyanagar, and Remote." />
+  <link rel="icon" type="image/png" href="assets/hungrily-logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,800,900&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brandOrange: { DEFAULT: '#FF6B00', hover: '#E05D00', light: '#FFF0E5' },
+            brandGreen: { DEFAULT: '#133E1A', hover: '#1B5422', darker: '#0A250F' },
+            heroBg: { DEFAULT: '#FAF4EB', surface: '#F4ECD9' }
+          },
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'sans-serif'],
+            serif: ['"Bricolage Grotesque"', 'sans-serif'],
+            sans: ['"Satoshi"', '"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(10, 37, 15, 0.78);
+      backdrop-filter: blur(8px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .hidden-modal { display: none !important; }
+  </style>
+</head>
+<body class="bg-[#FAF4EB] text-[#133E1A] font-sans antialiased overflow-x-hidden">
+
+  <!-- STICKY HEADER -->
+  <header class="fixed top-0 left-0 right-0 z-[900] bg-[#FAF4EB]/92 backdrop-blur-md py-2.5 border-b border-black/5">
+    <div class="max-w-[1280px] mx-auto px-6 lg:px-12 flex items-center justify-between">
+      <a href="index.html" class="flex items-center gap-3 no-underline shrink-0" aria-label="Hungrily Home">
+        <img src="assets/hungrily-logo.png" alt="Hungrily Logo" style="width: 48px; height: 48px;" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain drop-shadow-sm shrink-0" />
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-[#133E1A]">
+        <a href="index.html#home" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Home</a>
+        <a href="index.html#about-us" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">About Us</a>
+        <a href="locations.html" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Locations</a>
+        <a href="careers.html" class="relative py-1 text-[#133E1A] font-bold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2.5px] after:bg-[#FF6B00] after:rounded-full no-underline">Careers</a>
+        <a href="vendor.html" class="py-1 text-[#FF6B00] font-extrabold hover:text-[#E05D00] transition-colors no-underline flex items-center gap-1">
+          <span class="px-2 py-0.5 bg-[#FF6B00]/10 text-[#FF6B00] text-xs font-bold rounded-full border border-[#FF6B00]/20">Partner</span> Vendor
+        </a>
+        <a href="index.html#contact" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Contact Us</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <a href="#open-positions" class="px-5 py-2.5 bg-[#133E1A] text-white font-bold text-xs sm:text-sm rounded-full shadow-md hover:bg-[#1B5422] transition-all flex items-center gap-1.5 no-underline">
+          <span>View Jobs</span>
+          <i data-lucide="arrow-down-right" class="w-4 h-4 text-white"></i>
+        </a>
+        <button onclick="toggleMobileMenu()" class="md:hidden p-1.5 text-[#133E1A] bg-transparent border-0 cursor-pointer" aria-label="Menu">
+          <i data-lucide="menu" class="w-7 h-7"></i>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-drawer" class="hidden absolute top-full left-0 right-0 bg-[#FAF4EB] border-b-2 border-[#FF6B00] p-6 shadow-2xl flex flex-col gap-3">
+      <a href="index.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Home</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="locations.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Upcoming Locations Journey</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="careers.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Careers &amp; Open Jobs</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="vendor.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Partner as Vendor</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="index.html#contact" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base no-underline">
+        <span>Contact Us</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="pt-28 sm:pt-32 pb-14 bg-gradient-to-b from-[#FAF4EB] to-[#F4ECD9] relative overflow-hidden">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
+        <div class="max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FF6B00]/12 border border-[#FF6B00]/25 text-[#FF6B00] text-xs font-extrabold uppercase tracking-wider mb-5">
+            <i data-lucide="briefcase" class="w-4 h-4"></i>
+            <span>Careers at Hungrily Foods</span>
+          </div>
+          <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl font-extrabold text-[#133E1A] leading-[1.08] mb-5">
+            Build India's Most Trusted <span class="text-[#FF6B00]">Daily Tiffin Network</span>
+          </h1>
+          <p class="text-base sm:text-lg text-[#133E1A]/80 font-medium leading-relaxed mb-8">
+            From connecting local home chefs with busy professionals and students in Ahilyanagar and Pune, to launching upcoming cities like Mumbai and Bengaluru — join builders, operators, and delivery captains who care deeply about real food.
+          </p>
+          <div class="flex flex-wrap gap-3">
+            <a href="#open-positions" class="px-6 py-3.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-sm rounded-full shadow-lg transition-all flex items-center gap-2 no-underline">
+              <span>Explore All Open Positions</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </a>
+            <a href="locations.html" class="px-6 py-3.5 bg-white hover:bg-[#133E1A]/5 text-[#133E1A] border border-[#133E1A]/15 font-extrabold text-sm rounded-full shadow-sm transition-all flex items-center gap-2 no-underline">
+              <i data-lucide="map" class="w-4 h-4 text-[#FF6B00]"></i>
+              <span>See Expansion Journey</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-12">
+          <div class="bg-white/90 rounded-2xl p-5 border border-[#133E1A]/10 shadow-sm">
+            <div class="text-2xl sm:text-3xl font-black text-[#FF6B00]" id="stat-open-roles">9+</div>
+            <div class="text-xs sm:text-sm font-bold text-[#133E1A]/75 mt-1">Active Job Openings</div>
+          </div>
+          <div class="bg-white/90 rounded-2xl p-5 border border-[#133E1A]/10 shadow-sm">
+            <div class="text-2xl sm:text-3xl font-black text-[#133E1A]">5</div>
+            <div class="text-xs sm:text-sm font-bold text-[#133E1A]/75 mt-1">Teams Hiring Now</div>
+          </div>
+          <div class="bg-white/90 rounded-2xl p-5 border border-[#133E1A]/10 shadow-sm">
+            <div class="text-2xl sm:text-3xl font-black text-[#133E1A]">2 &rarr; 7</div>
+            <div class="text-xs sm:text-sm font-bold text-[#133E1A]/75 mt-1">Cities Scaling Roadmap</div>
+          </div>
+          <div class="bg-white/90 rounded-2xl p-5 border border-[#133E1A]/10 shadow-sm">
+            <div class="text-2xl sm:text-3xl font-black text-emerald-700">Fast Track</div>
+            <div class="text-xs sm:text-sm font-bold text-[#133E1A]/75 mt-1">Direct Founder Interviews</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHY HUNGRILY -->
+    <section class="py-12 sm:py-16 bg-white border-y border-[#133E1A]/10">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
+        <div class="text-center max-w-2xl mx-auto mb-10">
+          <h2 class="font-serif text-3xl sm:text-4xl font-extrabold text-[#133E1A]">Why Build With Us?</h2>
+          <p class="text-sm sm:text-base text-[#133E1A]/75 mt-2 font-medium">High-ownership culture, rapid city launches, and zero bureaucracy.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div class="bg-[#FAF4EB] rounded-2xl p-6 border border-[#133E1A]/10">
+            <div class="w-11 h-11 rounded-xl bg-[#FF6B00]/15 text-[#FF6B00] flex items-center justify-center mb-4">
+              <i data-lucide="rocket" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-serif text-lg font-extrabold text-[#133E1A] mb-2">Ship &amp; Own Day 1</h3>
+            <p class="text-xs sm:text-sm text-[#133E1A]/75 leading-relaxed">Your code, kitchen ops, and city routes directly serve thousands of everyday subscribers.</p>
+          </div>
+          <div class="bg-[#FAF4EB] rounded-2xl p-6 border border-[#133E1A]/10">
+            <div class="w-11 h-11 rounded-xl bg-emerald-600/15 text-emerald-700 flex items-center justify-center mb-4">
+              <i data-lucide="utensils-crossed" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-serif text-lg font-extrabold text-[#133E1A] mb-2">Daily Meal Perks</h3>
+            <p class="text-xs sm:text-sm text-[#133E1A]/75 leading-relaxed">Enjoy fresh homestyle Hungrily tiffins on the house while working with our operations hubs.</p>
+          </div>
+          <div class="bg-[#FAF4EB] rounded-2xl p-6 border border-[#133E1A]/10">
+            <div class="w-11 h-11 rounded-xl bg-[#133E1A]/10 text-[#133E1A] flex items-center justify-center mb-4">
+              <i data-lucide="trending-up" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-serif text-lg font-extrabold text-[#133E1A] mb-2">Launch New Cities</h3>
+            <p class="text-xs sm:text-sm text-[#133E1A]/75 leading-relaxed">Grow into city lead roles as we unlock Mumbai, Bengaluru, Nashik, and new regions.</p>
+          </div>
+          <div class="bg-[#FAF4EB] rounded-2xl p-6 border border-[#133E1A]/10">
+            <div class="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center mb-4">
+              <i data-lucide="wallet" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-serif text-lg font-extrabold text-[#133E1A] mb-2">On-Time Payouts</h3>
+            <p class="text-xs sm:text-sm text-[#133E1A]/75 leading-relaxed">Competitive fixed pay + performance incentives for full-time teams and delivery captains.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALL OPEN JOBS -->
+    <section id="open-positions" class="py-14 sm:py-20 bg-[#FAF4EB]">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full bg-[#133E1A]/10 text-[#133E1A] text-xs font-extrabold uppercase tracking-wider mb-2">Now Hiring</span>
+            <h2 class="font-serif text-3xl sm:text-4xl font-extrabold text-[#133E1A]">All Open Positions</h2>
+          </div>
+          <div id="jobs-count-label" class="text-sm font-bold text-[#133E1A]/75">Showing 9 positions</div>
+        </div>
+
+        <!-- Filters Toolbar -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-[#133E1A]/10 shadow-sm mb-8 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="md:col-span-2 relative">
+              <i data-lucide="search" class="w-4 h-4 text-[#133E1A]/45 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input id="job-search" type="text" placeholder="Search job title, skills, or city (e.g. Flutter, Delivery, Pune)..." oninput="renderJobs()"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#133E1A]/15 bg-[#FAF4EB]/50 text-sm font-medium outline-none focus:border-[#FF6B00]" />
+            </div>
+            <select id="job-location-filter" onchange="renderJobs()"
+              class="w-full px-4 py-2.5 rounded-xl border border-[#133E1A]/15 bg-[#FAF4EB]/50 text-sm font-bold text-[#133E1A] outline-none focus:border-[#FF6B00]">
+              <option value="all">All Locations</option>
+              <option value="Pune">Pune</option>
+              <option value="Ahilyanagar">Ahilyanagar</option>
+              <option value="Remote / Hybrid">Remote / Hybrid</option>
+              <option value="Upcoming Cities">Mumbai / Upcoming Cities</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap gap-2" id="dept-pills">
+            <button data-dept="all" onclick="setDeptFilter('all')" class="dept-pill px-4 py-1.5 rounded-full text-xs font-extrabold bg-[#133E1A] text-white cursor-pointer border-0">All Roles</button>
+            <button data-dept="Engineering" onclick="setDeptFilter('Engineering')" class="dept-pill px-4 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EB] text-[#133E1A] hover:bg-[#FF6B00]/15 cursor-pointer border border-[#133E1A]/15">Engineering &amp; Tech</button>
+            <button data-dept="Operations" onclick="setDeptFilter('Operations')" class="dept-pill px-4 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EB] text-[#133E1A] hover:bg-[#FF6B00]/15 cursor-pointer border border-[#133E1A]/15">City Operations</button>
+            <button data-dept="Delivery Fleet" onclick="setDeptFilter('Delivery Fleet')" class="dept-pill px-4 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EB] text-[#133E1A] hover:bg-[#FF6B00]/15 cursor-pointer border border-[#133E1A]/15">Delivery Fleet</button>
+            <button data-dept="Partner Growth" onclick="setDeptFilter('Partner Growth')" class="dept-pill px-4 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EB] text-[#133E1A] hover:bg-[#FF6B00]/15 cursor-pointer border border-[#133E1A]/15">Vendor &amp; Growth</button>
+            <button data-dept="Quality & Support" onclick="setDeptFilter('Quality & Support')" class="dept-pill px-4 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EB] text-[#133E1A] hover:bg-[#FF6B00]/15 cursor-pointer border border-[#133E1A]/15">Quality &amp; Support</button>
+          </div>
+        </div>
+
+        <!-- Jobs Grid -->
+        <div id="jobs-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      </div>
+    </section>
+
+    <!-- GENERAL TALENT POOL CTA -->
+    <section class="py-12 bg-[#133E1A] text-white">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div>
+          <h3 class="font-serif text-2xl sm:text-3xl font-extrabold mb-2">Don't see your exact role?</h3>
+          <p class="text-sm text-white/80 font-medium">We are always excited to meet passionate engineers, kitchen operators, and city builders. Send a general application!</p>
+        </div>
+        <button onclick="openJobModal('general')" class="px-6 py-3.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-sm rounded-full shadow-lg border-0 cursor-pointer shrink-0 flex items-center gap-2">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span>Submit General Application</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-[#F4ECD9] pt-10 pb-0 border-t border-[#133E1A]/10">
+    <div class="bg-[#0D2E13] text-white/90 py-5 text-xs sm:text-sm font-medium">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left">
+        <div>© 2025 Hungrily – Meals on Wheels. All rights reserved. <span class="text-amber-200 font-semibold">Developed by zenqubesolutions</span></div>
+        <div class="flex items-center gap-5 flex-wrap justify-center font-semibold text-white/80">
+          <a href="index.html" class="hover:text-white no-underline">Home</a>
+          <a href="locations.html" class="hover:text-white no-underline">Locations</a>
+          <a href="careers.html" class="text-amber-300 no-underline">Careers</a>
+          <a href="vendor.html" class="hover:text-white no-underline">Vendor Partner</a>
+          <a href="privacy-policy.html" class="hover:text-white no-underline">Privacy</a>
+          <a href="terms-and-conditions.html" class="hover:text-white no-underline">Terms</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- JOB DETAIL & APPLICATION MODAL -->
+  <div id="job-modal" class="modal-overlay hidden-modal" onclick="closeJobModal()">
+    <div class="bg-[#FAF4EB] rounded-3xl max-w-[620px] w-full p-6 sm:p-8 relative shadow-2xl border-2 border-[#FF6B00] max-h-[92vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <button onclick="closeJobModal()" class="absolute top-5 right-5 p-2 rounded-full bg-[#133E1A]/10 text-[#133E1A] hover:bg-[#133E1A]/20 border-0 cursor-pointer" aria-label="Close">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <div id="job-modal-badge" class="inline-block px-3 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] text-xs font-extrabold mb-2">Engineering</div>
+      <h3 id="job-modal-title" class="font-serif text-2xl font-extrabold text-[#133E1A] mb-1">Role Title</h3>
+      <p id="job-modal-meta" class="text-xs font-bold text-[#133E1A]/65 mb-4">Pune • Full-Time • Competitive Compensation</p>
+
+      <div id="job-modal-details" class="bg-white rounded-2xl p-4 border border-[#133E1A]/10 text-xs sm:text-sm text-[#133E1A]/85 space-y-2 mb-5"></div>
+
+      <div id="job-apply-success" class="hidden bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-5 text-center">
+        <i data-lucide="check-circle-2" class="w-10 h-10 text-emerald-600 mx-auto mb-2"></i>
+        <h4 class="font-serif text-xl font-extrabold text-[#133E1A]">Application Submitted!</h4>
+        <p id="job-apply-success-text" class="text-xs sm:text-sm text-[#133E1A]/80 mt-1"></p>
+      </div>
+
+      <form id="job-apply-form" onsubmit="submitJobApplication(event)" class="space-y-3">
+        <input type="hidden" id="apply-role-title" value="" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-[#133E1A] mb-1">Full Name *</label>
+            <input id="apply-name" type="text" required placeholder="Your full name" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-[#133E1A] mb-1">Phone / WhatsApp *</label>
+            <input id="apply-phone" type="tel" required placeholder="+91 98765 43210" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-[#133E1A] mb-1">Email *</label>
+            <input id="apply-email" type="email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-[#133E1A] mb-1">Current City *</label>
+            <input id="apply-city" type="text" required placeholder="e.g. Pune, Ahilyanagar" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#133E1A] mb-1">Resume / LinkedIn / Portfolio Link</label>
+          <input id="apply-link" type="text" placeholder="https://drive.google.com/... or LinkedIn profile" class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#133E1A] mb-1">Short Note / Experience *</label>
+          <textarea id="apply-note" rows="2" required placeholder="Tell us about your relevant experience or notice period..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#133E1A]/20 bg-white text-xs sm:text-sm outline-none focus:border-[#FF6B00]"></textarea>
+        </div>
+        <button id="apply-submit-btn" type="submit" class="w-full py-3.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-sm rounded-xl shadow-md border-0 cursor-pointer flex items-center justify-center gap-2">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span>Submit Application</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const LIVE_PROD_API_BASE = 'https://hungrilyfoods.com/api';
+
+    const OPEN_ROLES = [
+      {
+        id: 'flutter-dev',
+        title: 'Flutter Mobile Engineer',
+        department: 'Engineering',
+        location: 'Remote / Hybrid',
+        cityTag: 'Pune / Remote',
+        type: 'Full-Time',
+        experience: '1–3 Years',
+        compensation: '₹5L – ₹9L LPA',
+        summary: 'Build smooth subscription, live map tracking, and Shorebird OTA experiences across Customer & Vendor Android/iOS apps.',
+        responsibilities: [
+          'Own performance, real-time Ably GPS tracking & local notifications across Flutter apps.',
+          'Collaborate directly with backend engineers on REST & WebSocket workflows.',
+          'Maintain clean Dart architecture and automated CI/CD releases.'
+        ]
+      },
+      {
+        id: 'backend-php',
+        title: 'Backend Engineer (PHP / MySQL / APIs)',
+        department: 'Engineering',
+        location: 'Remote / Hybrid',
+        cityTag: 'Pune / Remote',
+        type: 'Full-Time',
+        experience: '1–4 Years',
+        compensation: '₹5L – ₹10L LPA',
+        summary: 'Scale high-reliability order routing, Redis geospatial tracking, Razorpay/PayU payouts, and FCM notification systems.',
+        responsibilities: [
+          'Architect fast API endpoints, MySQL query optimizations, and cron automation.',
+          'Maintain payment, wallet, and automated vendor payout pipelines.',
+          'Ensure high uptime across peak Lunch & Dinner tiffin rushes.'
+        ]
+      },
+      {
+        id: 'city-ops-pune',
+        title: 'City Operations Lead – Pune',
+        department: 'Operations',
+        location: 'Pune',
+        cityTag: 'Pune (PMC & PCMC)',
+        type: 'Full-Time',
+        experience: '2–5 Years',
+        compensation: '₹4.5L – ₹7.5L LPA',
+        summary: 'Lead on-ground kitchen dispatch, SLA adherence, and rider coordination across Kothrud, Hinjewadi, Wakad & Baner hubs.',
+        responsibilities: [
+          'Ensure 99%+ on-time Lunch & Dinner tiffin deliveries across Pune zones.',
+          'Coordinate fleet allocation, route planning, and daily vendor readiness.',
+          'Prepare launch playbooks for upcoming hubs in Mumbai and Bengaluru.'
+        ]
+      },
+      {
+        id: 'ops-ahilyanagar',
+        title: 'Operations Coordinator – Ahilyanagar',
+        department: 'Operations',
+        location: 'Ahilyanagar',
+        cityTag: 'Ahilyanagar',
+        type: 'Full-Time',
+        experience: '0–2 Years',
+        compensation: '₹2.4L – ₹3.8L LPA',
+        summary: 'Coordinate daily kitchen packing, subscription schedules, and rider routes from our founding Ahilyanagar operations hub.',
+        responsibilities: [
+          'Verify daily tiffin menus, packaging standards, and morning/evening dispatch windows.',
+          'Support local cloud kitchens with order reconciliation and rider pickups.',
+          'Track live route completion via Hungrily Admin Dashboard.'
+        ]
+      },
+      {
+        id: 'rider-pune',
+        title: 'Delivery Fleet Captain – Pune',
+        department: 'Delivery Fleet',
+        location: 'Pune',
+        cityTag: 'Pune (Multiple Zones)',
+        type: 'Full-Time / Part-Time',
+        experience: 'Fresher Welcome',
+        compensation: '₹18,000 – ₹32,000 / mo + Incentives',
+        summary: 'Deliver scheduled tiffin boxes during Lunch & Dinner slots with predictable routes, fixed batch pickups, and weekly payouts.',
+        responsibilities: [
+          'Pick up sealed tiffin batches from partner kitchens on schedule.',
+          'Use Hungrily Vendor/Driver App for odometer verification and live GPS delivery.',
+          'Valid two-wheeler license & smartphone required.'
+        ]
+      },
+      {
+        id: 'rider-ahilyanagar',
+        title: 'Delivery Fleet Captain – Ahilyanagar',
+        department: 'Delivery Fleet',
+        location: 'Ahilyanagar',
+        cityTag: 'Ahilyanagar',
+        type: 'Full-Time / Part-Time',
+        experience: 'Fresher Welcome',
+        compensation: '₹15,000 – ₹26,000 / mo + Incentives',
+        summary: 'Join our founding city fleet delivering hot homemade meals across Nagapur, MIDC, Savedi, Kedgaon & campus belts.',
+        responsibilities: [
+          'Timely two-wheeler tiffin doorstep delivery & empty tiffin return pickups.',
+          'Maintain courteous customer communication & clean delivery bag hygiene.',
+          'Predictable morning and evening shift timings.'
+        ]
+      },
+      {
+        id: 'vendor-growth-pune',
+        title: 'Vendor Partnership & City Launch Executive',
+        department: 'Partner Growth',
+        location: 'Pune',
+        cityTag: 'Pune & Expansion Cities',
+        type: 'Full-Time',
+        experience: '1–3 Years',
+        compensation: '₹3.6L – ₹6L LPA + Bonus',
+        summary: 'Onboard top home chefs, cloud kitchens, and mess partners in Pune and prepare partner pipelines for Mumbai & Nashik.',
+        responsibilities: [
+          'Identify hygienic, high-rating tiffin kitchens and verify FSSAI/KYC onboarding.',
+          'Help partners set up weekly Veg & Non-Veg tiffin menus on the Vendor App.',
+          'Drive partner retention and monthly active kitchen growth.'
+        ]
+      },
+      {
+        id: 'expansion-mumbai',
+        title: 'City Expansion Scout (Mumbai / Bengaluru)',
+        department: 'Partner Growth',
+        location: 'Upcoming Cities',
+        cityTag: 'Mumbai / Bengaluru',
+        type: 'Full-Time / Contract',
+        experience: '1–4 Years',
+        compensation: 'Competitive + Launch Equity/Bonus',
+        summary: 'Build pre-launch kitchen supply, corporate tie-ups, and hostel cluster demand ahead of unlocking Mumbai and Bengaluru.',
+        responsibilities: [
+          'Map high-density IT parks, PG hostels, and residential tiffin demand pockets.',
+          'Build waitlist partnerships with trusted cloud kitchens prior to launch.',
+          'Work directly with leadership to unlock Phase 3 & Phase 4 cities.'
+        ]
+      },
+      {
+        id: 'support-qa',
+        title: 'Customer Support & Kitchen Quality Associate',
+        department: 'Quality & Support',
+        location: 'Ahilyanagar',
+        cityTag: 'Ahilyanagar / Pune',
+        type: 'Full-Time',
+        experience: '0–2 Years',
+        compensation: '₹2.4L – ₹3.6L LPA',
+        summary: 'Handle subscriber queries, monitor live order punctuality, and maintain food packaging & hygiene checklists.',
+        responsibilities: [
+          'Resolve customer plan queries, delivery timing requests, and feedback quickly.',
+          'Audit kitchen packaging, hygiene standards, and portion consistency.',
+          'Coordinate with dispatch teams during peak tiffin hours.'
+        ]
+      }
+    ];
+
+    let activeDept = 'all';
+
+    function toggleMobileMenu() {
+      document.getElementById('mobile-drawer').classList.toggle('hidden');
+    }
+
+    function setDeptFilter(dept) {
+      activeDept = dept;
+      document.querySelectorAll('.dept-pill').forEach(btn => {
+        const isCurrent = btn.getAttribute('data-dept') === dept;
+        btn.className = isCurrent
+          ? 'dept-pill px-4 py-1.5 rounded-full text-xs font-extrabold bg-[#133E1A] text-white cursor-pointer border-0'
+          : 'dept-pill px-4 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EB] text-[#133E1A] hover:bg-[#FF6B00]/15 cursor-pointer border border-[#133E1A]/15';
+      });
+      renderJobs();
+    }
+
+    function renderJobs() {
+      const search = (document.getElementById('job-search')?.value || '').trim().toLowerCase();
+      const loc = document.getElementById('job-location-filter')?.value || 'all';
+
+      const filtered = OPEN_ROLES.filter(job => {
+        if (activeDept !== 'all' && job.department !== activeDept) return false;
+        if (loc !== 'all' && job.location !== loc) return false;
+        if (search) {
+          const hay = `${job.title} ${job.department} ${job.cityTag} ${job.summary} ${job.responsibilities.join(' ')}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      const countEl = document.getElementById('jobs-count-label');
+      if (countEl) countEl.textContent = `Showing ${filtered.length} open position${filtered.length === 1 ? '' : 's'}`;
+
+      const grid = document.getElementById('jobs-grid');
+      if (!grid) return;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl p-10 text-center border border-[#133E1A]/10">
+            <i data-lucide="search-x" class="w-10 h-10 text-[#FF6B00] mx-auto mb-3"></i>
+            <h3 class="font-serif text-xl font-extrabold text-[#133E1A]">No Matching Jobs Found</h3>
+            <p class="text-sm text-[#133E1A]/70 mt-1 mb-4">Try clearing filters or send a general application for future openings.</p>
+            <button onclick="openJobModal('general')" class="px-5 py-2.5 bg-[#FF6B00] text-white font-bold text-xs rounded-full border-0 cursor-pointer">Send General Application</button>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      grid.innerHTML = filtered.map(job => `
+        <div class="bg-white rounded-3xl p-6 border border-[#133E1A]/10 shadow-sm hover:shadow-xl hover:border-[#FF6B00]/50 transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="px-3 py-1 rounded-full bg-[#FF6B00]/12 text-[#FF6B00] text-[0.72rem] font-extrabold">${job.department}</span>
+              <span class="text-[0.72rem] font-bold text-[#133E1A]/65 bg-[#FAF4EB] px-2.5 py-1 rounded-full">${job.type}</span>
+            </div>
+            <h3 class="font-serif text-xl font-extrabold text-[#133E1A] mb-2 leading-snug">${job.title}</h3>
+            <p class="text-xs sm:text-sm text-[#133E1A]/75 leading-relaxed mb-4">${job.summary}</p>
+            <div class="space-y-1.5 text-xs font-semibold text-[#133E1A]/80 mb-5">
+              <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#FF6B00]"></i><span>${job.cityTag}</span></div>
+              <div class="flex items-center gap-2"><i data-lucide="clock" class="w-3.5 h-3.5 text-[#133E1A]"></i><span>Experience: ${job.experience}</span></div>
+              <div class="flex items-center gap-2"><i data-lucide="indian-rupee" class="w-3.5 h-3.5 text-emerald-700"></i><span>${job.compensation}</span></div>
+            </div>
+          </div>
+          <button onclick="openJobModal('${job.id}')" class="w-full py-3 bg-[#133E1A] hover:bg-[#FF6B00] text-white font-extrabold text-xs sm:text-sm rounded-xl border-0 cursor-pointer transition-colors flex items-center justify-center gap-2">
+            <span>View Details &amp; Apply</span>
+            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function openJobModal(jobId) {
+      const form = document.getElementById('job-apply-form');
+      const successBox = document.getElementById('job-apply-success');
+      form.classList.remove('hidden');
+      successBox.classList.add('hidden');
+      form.reset();
+
+      if (jobId === 'general') {
+        document.getElementById('job-modal-badge').textContent = 'General Talent Pool';
+        document.getElementById('job-modal-title').textContent = 'General Application';
+        document.getElementById('job-modal-meta').textContent = 'Pune / Ahilyanagar / Upcoming Cities • Full-Time or Contract';
+        document.getElementById('apply-role-title').value = 'General Application';
+        document.getElementById('job-modal-details').innerHTML = '<p>Tell us what role you would excel at — Engineering, City Expansion, Kitchen Operations, Marketing, or Fleet Support.</p>';
+      } else {
+        const job = OPEN_ROLES.find(j => j.id === jobId);
+        if (!job) return;
+        document.getElementById('job-modal-badge').textContent = job.department;
+        document.getElementById('job-modal-title').textContent = job.title;
+        document.getElementById('job-modal-meta').textContent = `${job.cityTag} • ${job.type} • ${job.experience} • ${job.compensation}`;
+        document.getElementById('apply-role-title').value = job.title;
+        document.getElementById('job-modal-details').innerHTML = `
+          <div class="font-extrabold text-[#133E1A] mb-1">Key Responsibilities:</div>
+          <ul class="list-disc pl-5 space-y-1">
+            ${job.responsibilities.map(r => `<li>${r}</li>`).join('')}
+          </ul>
+        `;
+      }
+
+      document.getElementById('job-modal').classList.remove('hidden-modal');
+      document.body.style.overflow = 'hidden';
+      lucide.createIcons();
+    }
+
+    function closeJobModal() {
+      document.getElementById('job-modal').classList.add('hidden-modal');
+      document.body.style.overflow = 'auto';
+    }
+
+    async function submitJobApplication(e) {
+      e.preventDefault();
+      const btn = document.getElementById('apply-submit-btn');
+      const roleTitle = document.getElementById('apply-role-title').value || 'Career Role';
+      const name = document.getElementById('apply-name').value.trim();
+      const phone = document.getElementById('apply-phone').value.trim();
+      const email = document.getElementById('apply-email').value.trim();
+      const city = document.getElementById('apply-city').value.trim();
+      const link = document.getElementById('apply-link').value.trim();
+      const note = document.getElementById('apply-note').value.trim();
+
+      btn.disabled = true;
+      btn.innerHTML = '<span>Submitting...</span>';
+
+      try {
+        const res = await fetch(`${LIVE_PROD_API_BASE}/enquiries/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            name,
+            phone,
+            state: 'Maharashtra',
+            district: city || 'Pune',
+            taluka: city || 'Pune',
+            area: `Career Application: ${roleTitle}`,
+            notes: `Role: ${roleTitle} | Email: ${email} | Link: ${link || 'N/A'} | Note: ${note}`
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Submission failed');
+        }
+
+        document.getElementById('job-apply-form').classList.add('hidden');
+        document.getElementById('job-apply-success').classList.remove('hidden');
+        document.getElementById('job-apply-success-text').innerHTML =
+          `Thank you, <strong>${name}</strong>! Your application for <strong>${roleTitle}</strong> has been received. Our hiring team will reach out on <strong>${phone}</strong> or <strong>${email}</strong>.`;
+        lucide.createIcons();
+      } catch (err) {
+        alert('Could not submit online (' + err.message + '). You can email your resume directly to info@hungrilyfoods.com.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Submit Application</span>';
+        lucide.createIcons();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('stat-open-roles').textContent = OPEN_ROLES.length + '+';
+      renderJobs();
+    });
+  </script>
+</body>
+</html>

@@ -100,12 +100,19 @@ class App {
         this.currentMainAreaCity = '';
 
         // Live delivery tracking state
+        this.deliveryTrackingMode = 'drivers'; // 'drivers' | 'orders'
         this.deliveryTrackingQuery = { search: '', status: 'active', page: 1, limit: 50 };
+        this.driverFleetQuery = { search: '', status: 'all' };
         this.deliveryTrackingTimer = null;
         this.deliveryTrackingModalMap = null;
         this.deliveryTrackingMarkers = [];
         this.deliveryTrackingDirectionsRenderer = null;
         this.currentDeliveryOrders = [];
+        this.currentFleetDrivers = [];
+        this.fleetMap = null;
+        this.fleetMarkers = {};
+        this.fleetInfoWindow = null;
+        this.selectedFleetDriverId = null;
         this.activeTrackedOrder = null;
 
         // Current page query state
@@ -8823,6 +8830,9 @@ LIVE WHATSAPP PREVIEW
                         </td>
                         <td class="text-right">
                             <div class="table-actions" style="justify-content: flex-end;">
+                                <button class="btn btn-secondary btn-icon" title="Track Live Location on Map" style="color: #2563EB;" onclick="app.trackDriverOnMap(${driver.id})">
+                                    <i class="fa-solid fa-location-crosshairs"></i>
+                                </button>
                                 <button class="btn btn-secondary btn-icon" title="View Driver Details" onclick="app.viewDriverDetails(${driver.id})">
                                     <i class="fa-solid fa-eye"></i>
                                 </button>
@@ -12362,11 +12372,39 @@ LIVE WHATSAPP PREVIEW
         this.clearDeliveryTrackingTimer();
         this.deliveryTrackingTimer = setInterval(() => {
             if (this.currentPath && this.currentPath.includes('/delivery-tracking')) {
-                this.fetchDeliveryTrackingData(true);
+                if (this.deliveryTrackingMode === 'drivers') {
+                    this.fetchFleetDriversData(true);
+                } else {
+                    this.fetchDeliveryTrackingData(true);
+                }
             } else {
                 this.clearDeliveryTrackingTimer();
             }
         }, 10000);
+    }
+
+    trackDriverOnMap(driverId) {
+        this.deliveryTrackingMode = 'drivers';
+        this.driverFleetQuery = { search: '', status: 'all' };
+        this.selectedFleetDriverId = parseInt(driverId, 10) || null;
+        this.navigate('/delivery-tracking');
+    }
+
+    async setDeliveryTrackingMode(mode) {
+        this.deliveryTrackingMode = mode === 'orders' ? 'orders' : 'drivers';
+        const container = document.getElementById('content-view');
+        if (container) {
+            await this.loadDeliveryTrackingView(container);
+        }
+    }
+
+    async setFleetDriverFilter(status) {
+        this.driverFleetQuery.status = status;
+        document.querySelectorAll('[data-fleet-filter]').forEach(btn => {
+            const active = btn.getAttribute('data-fleet-filter') === status;
+            btn.className = `btn ${active ? 'btn-primary' : 'btn-secondary'}`;
+        });
+        await this.fetchFleetDriversData();
     }
 
     async setDeliveryTrackingFilter(status) {
@@ -12379,72 +12417,437 @@ LIVE WHATSAPP PREVIEW
 
     async loadDeliveryTrackingView(container) {
         this.clearDeliveryTrackingTimer();
+        this.fleetMap = null;
+        this.fleetMarkers = {};
+        this.fleetInfoWindow = null;
+
+        const isDriversMode = this.deliveryTrackingMode !== 'orders';
 
         container.innerHTML = `
             <div class="delivery-tracking-wrapper">
-                <!-- Filter & Search Toolbar -->
-                <div class="card" style="padding: 16px; margin-bottom: 20px; border-radius: 16px; border: 1px solid var(--border-color);">
-                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;">
-                        <!-- Status Tabs -->
-                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button class="btn ${this.deliveryTrackingQuery.status === 'active' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('active')">
-                                <i class="fa-solid fa-bolt"></i> Active Orders
-                            </button>
-                            <button class="btn ${this.deliveryTrackingQuery.status === 'out_for_delivery' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('out_for_delivery')">
-                                <i class="fa-solid fa-motorcycle"></i> Out for Delivery
-                            </button>
-                            <button class="btn ${this.deliveryTrackingQuery.status === 'all' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('all')">
-                                <i class="fa-solid fa-list"></i> All Orders
-                            </button>
-                            <button class="btn ${this.deliveryTrackingQuery.status === 'completed' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('completed')">
-                                <i class="fa-solid fa-circle-check"></i> Completed
-                            </button>
+                <!-- Mode Switcher Header -->
+                <div class="card" style="padding: 16px 20px; margin-bottom: 16px; border-radius: 16px; border: 1px solid var(--border-color); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;">
+                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <div style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #2563EB, #1D4ED8); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                            <i class="fa-solid ${isDriversMode ? 'fa-satellite-dish' : 'fa-route'}"></i>
                         </div>
-
-                        <!-- Search & Live Controls -->
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <div class="search-box" style="width: 280px; margin: 0;">
-                                <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                                <input type="text" id="dt-search-input" class="form-control search-input" placeholder="Search Order #, Mess, Driver..." value="${this.escapeHtml(this.deliveryTrackingQuery.search)}">
-                            </div>
-                            <button class="btn btn-secondary btn-icon" title="Refresh Now" onclick="app.fetchDeliveryTrackingData()">
-                                <i class="fa-solid fa-rotate-right"></i>
-                            </button>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; padding: 6px 12px; background: var(--bg-surface); border-radius: 8px;">
-                                <input type="checkbox" id="dt-auto-refresh-check" checked onchange="app.toggleDeliveryTrackingAutoRefresh(this.checked)">
-                                <span>Live 10s</span>
-                            </label>
+                        <div>
+                            <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F172A;">
+                                ${isDriversMode ? 'Live Fleet Driver Map' : 'Active Order Delivery Tracking'}
+                            </h3>
+                            <p style="margin: 2px 0 0; font-size: 12.5px; color: #64748B;">
+                                ${isDriversMode ? 'Track every delivery driver\'s real-time GPS location, duty status, and assigned route' : 'Track active tiffin orders from kitchen pickup to customer doorstep'}
+                            </p>
                         </div>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                        <button class="btn ${isDriversMode ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingMode('drivers')" style="font-weight: 700;">
+                            <i class="fa-solid fa-map-location-dot"></i> All Drivers Live Map
+                        </button>
+                        <button class="btn ${!isDriversMode ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingMode('orders')" style="font-weight: 700;">
+                            <i class="fa-solid fa-box"></i> Order Tracking
+                        </button>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; padding: 8px 12px; background: var(--bg-surface); border-radius: 10px; border: 1px solid var(--border-color);">
+                            <input type="checkbox" id="dt-auto-refresh-check" checked onchange="app.toggleDeliveryTrackingAutoRefresh(this.checked)">
+                            <span>Live 10s</span>
+                        </label>
                     </div>
                 </div>
 
-                <!-- Vertical Orders List Container -->
-                <div id="dt-orders-container" style="display: flex; flex-direction: column; gap: 16px;">
-                    <div class="text-center text-muted" style="padding: 50px; background: white; border-radius: 16px; border: 1px solid var(--border-color);">
-                        <i class="fa-solid fa-spinner fa-spin" style="font-size: 28px; color: var(--accent-primary);"></i>
-                        <p style="margin-top: 10px; font-weight: 600;">Loading live delivery tracking list...</p>
+                ${isDriversMode ? this._renderFleetMapShell() : this._renderOrderTrackingShell()}
+            </div>
+        `;
+
+        if (isDriversMode) {
+            const fleetSearch = document.getElementById('dt-fleet-search');
+            if (fleetSearch) {
+                fleetSearch.addEventListener('input', (e) => {
+                    clearTimeout(this.debouncedSearchTimeout);
+                    this.debouncedSearchTimeout = setTimeout(() => {
+                        this.driverFleetQuery.search = e.target.value.trim();
+                        this.fetchFleetDriversData();
+                    }, 350);
+                });
+            }
+            await this.fetchFleetDriversData();
+        } else {
+            const searchInput = document.getElementById('dt-search-input');
+            if (searchInput) {
+                searchInput.addEventListener('input', (e) => {
+                    clearTimeout(this.debouncedSearchTimeout);
+                    this.debouncedSearchTimeout = setTimeout(() => {
+                        this.deliveryTrackingQuery.search = e.target.value.trim();
+                        this.fetchDeliveryTrackingData();
+                    }, 400);
+                });
+            }
+            await this.fetchDeliveryTrackingData();
+        }
+
+        this.startDeliveryTrackingAutoRefresh();
+    }
+
+    _renderFleetMapShell() {
+        const s = this.driverFleetQuery.status || 'all';
+        return `
+            <!-- Fleet Summary Cards -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                <div class="card" style="padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border-color);">
+                    <div style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase;">Total Drivers</div>
+                    <div id="dt-fleet-stat-total" style="font-size: 24px; font-weight: 800; color: #0F172A; margin-top: 4px;">0</div>
+                </div>
+                <div class="card" style="padding: 14px 16px; border-radius: 14px; border: 1px solid #BBF7D0; background: #F0FDF4;">
+                    <div style="font-size: 11px; font-weight: 700; color: #15803D; text-transform: uppercase;">Online Now</div>
+                    <div id="dt-fleet-stat-online" style="font-size: 24px; font-weight: 800; color: #16A34A; margin-top: 4px;">0</div>
+                </div>
+                <div class="card" style="padding: 14px 16px; border-radius: 14px; border: 1px solid #BFDBFE; background: #EFF6FF;">
+                    <div style="font-size: 11px; font-weight: 700; color: #1D4ED8; text-transform: uppercase;">On Active Delivery</div>
+                    <div id="dt-fleet-stat-delivery" style="font-size: 24px; font-weight: 800; color: #2563EB; margin-top: 4px;">0</div>
+                </div>
+                <div class="card" style="padding: 14px 16px; border-radius: 14px; border: 1px solid #FED7AA; background: #FFF7ED;">
+                    <div style="font-size: 11px; font-weight: 700; color: #C2410C; text-transform: uppercase;">With Live GPS</div>
+                    <div id="dt-fleet-stat-gps" style="font-size: 24px; font-weight: 800; color: #EA580C; margin-top: 4px;">0</div>
+                </div>
+            </div>
+
+            <!-- Filter Toolbar -->
+            <div class="card" style="padding: 14px 16px; margin-bottom: 16px; border-radius: 16px; border: 1px solid var(--border-color); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button data-fleet-filter="all" class="btn ${s === 'all' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setFleetDriverFilter('all')">All Drivers</button>
+                    <button data-fleet-filter="online" class="btn ${s === 'online' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setFleetDriverFilter('online')"><i class="fa-solid fa-circle" style="font-size: 8px; color: #22C55E;"></i> Online</button>
+                    <button data-fleet-filter="on_delivery" class="btn ${s === 'on_delivery' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setFleetDriverFilter('on_delivery')"><i class="fa-solid fa-motorcycle"></i> On Delivery</button>
+                    <button data-fleet-filter="offline" class="btn ${s === 'offline' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setFleetDriverFilter('offline')">Offline</button>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div class="search-box" style="width: 260px; margin: 0;">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="dt-fleet-search" class="form-control search-input" placeholder="Search driver, phone, vehicle, city..." value="${this.escapeHtml(this.driverFleetQuery.search || '')}">
+                    </div>
+                    <button class="btn btn-secondary" title="Fit all drivers on map" onclick="app.fitAllFleetDrivers()"><i class="fa-solid fa-expand"></i> Fit All</button>
+                    <button class="btn btn-secondary btn-icon" title="Refresh GPS Now" onclick="app.fetchFleetDriversData()"><i class="fa-solid fa-rotate-right"></i></button>
+                </div>
+            </div>
+
+            <!-- Split Map + Live Driver Roster -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start;">
+                <div class="card" style="padding: 12px; border-radius: 16px; border: 1px solid var(--border-color); grid-column: span 1;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                        <span style="font-size: 13px; font-weight: 800; color: #0F172A;"><i class="fa-solid fa-earth-asia" style="color: #2563EB; margin-right: 6px;"></i> Live Fleet Map</span>
+                        <div style="display: flex; gap: 10px; font-size: 11px; font-weight: 700; color: #475569;">
+                            <span><i class="fa-solid fa-circle" style="color: #2563EB;"></i> On Delivery</span>
+                            <span><i class="fa-solid fa-circle" style="color: #10B981;"></i> Online</span>
+                            <span><i class="fa-solid fa-circle" style="color: #64748B;"></i> Offline</span>
+                        </div>
+                    </div>
+                    <div id="dt-fleet-map" style="width: 100%; height: 540px; border-radius: 12px; background: #F1F5F9; border: 1px solid #E2E8F0;"></div>
+                </div>
+
+                <div class="card" style="padding: 14px; border-radius: 16px; border: 1px solid var(--border-color);">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                        <span style="font-size: 13px; font-weight: 800; color: #0F172A;"><i class="fa-solid fa-motorcycle" style="color: #FF6B35; margin-right: 6px;"></i> Drivers Roster</span>
+                        <span id="dt-fleet-list-count" style="font-size: 11px; font-weight: 700; color: #64748B;">Loading...</span>
+                    </div>
+                    <div id="dt-fleet-drivers-list" style="display: flex; flex-direction: column; gap: 10px; max-height: 540px; overflow-y: auto; padding-right: 4px;">
+                        <div class="text-center text-muted" style="padding: 40px;">
+                            <i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; color: var(--accent-primary);"></i>
+                            <p style="margin-top: 8px; font-weight: 600;">Loading live driver GPS...</p>
+                        </div>
                     </div>
                 </div>
             </div>
         `;
+    }
 
-        // Bind Search Input
-        const searchInput = document.getElementById('dt-search-input');
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                clearTimeout(this.debouncedSearchTimeout);
-                this.debouncedSearchTimeout = setTimeout(() => {
-                    this.deliveryTrackingQuery.search = e.target.value.trim();
-                    this.fetchDeliveryTrackingData();
-                }, 400);
+    _renderOrderTrackingShell() {
+        return `
+            <!-- Filter & Search Toolbar -->
+            <div class="card" style="padding: 16px; margin-bottom: 20px; border-radius: 16px; border: 1px solid var(--border-color);">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;">
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn ${this.deliveryTrackingQuery.status === 'active' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('active')">
+                            <i class="fa-solid fa-bolt"></i> Active Orders
+                        </button>
+                        <button class="btn ${this.deliveryTrackingQuery.status === 'out_for_delivery' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('out_for_delivery')">
+                            <i class="fa-solid fa-motorcycle"></i> Out for Delivery
+                        </button>
+                        <button class="btn ${this.deliveryTrackingQuery.status === 'all' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('all')">
+                            <i class="fa-solid fa-list"></i> All Orders
+                        </button>
+                        <button class="btn ${this.deliveryTrackingQuery.status === 'completed' ? 'btn-primary' : 'btn-secondary'}" onclick="app.setDeliveryTrackingFilter('completed')">
+                            <i class="fa-solid fa-circle-check"></i> Completed
+                        </button>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <div class="search-box" style="width: 280px; margin: 0;">
+                            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                            <input type="text" id="dt-search-input" class="form-control search-input" placeholder="Search Order #, Mess, Driver..." value="${this.escapeHtml(this.deliveryTrackingQuery.search)}">
+                        </div>
+                        <button class="btn btn-secondary btn-icon" title="Refresh Now" onclick="app.fetchDeliveryTrackingData()">
+                            <i class="fa-solid fa-rotate-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vertical Orders List Container -->
+            <div id="dt-orders-container" style="display: flex; flex-direction: column; gap: 16px;">
+                <div class="text-center text-muted" style="padding: 50px; background: white; border-radius: 16px; border: 1px solid var(--border-color);">
+                    <i class="fa-solid fa-spinner fa-spin" style="font-size: 28px; color: var(--accent-primary);"></i>
+                    <p style="margin-top: 10px; font-weight: 600;">Loading live delivery tracking list...</p>
+                </div>
+            </div>
+        `;
+    }
+
+    _formatSecondsAgo(secondsAgo) {
+        if (secondsAgo === null || secondsAgo === undefined || isNaN(secondsAgo)) return 'No timestamp';
+        if (secondsAgo < 60) return `${secondsAgo}s ago`;
+        const mins = Math.floor(secondsAgo / 60);
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ago`;
+        return `${Math.floor(hrs / 24)}d ago`;
+    }
+
+    async fetchFleetDriversData(isSilent = false) {
+        const listEl = document.getElementById('dt-fleet-drivers-list');
+        if (!listEl && !isSilent) return;
+
+        try {
+            const res = await api.getDeliveryTrackingDrivers({
+                status: this.driverFleetQuery.status || 'all',
+                search: this.driverFleetQuery.search || ''
             });
+            if (!res || !res.success || !res.data) {
+                throw new Error(res?.message || 'Unable to fetch drivers');
+            }
+
+            const drivers = res.data.drivers || [];
+            const stats = res.data.stats || {};
+            this.currentFleetDrivers = drivers;
+
+            const setStat = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val ?? 0;
+            };
+            setStat('dt-fleet-stat-total', stats.total_drivers);
+            setStat('dt-fleet-stat-online', stats.online_drivers);
+            setStat('dt-fleet-stat-delivery', stats.on_delivery_drivers);
+            setStat('dt-fleet-stat-gps', stats.gps_active_drivers);
+
+            const countEl = document.getElementById('dt-fleet-list-count');
+            if (countEl) countEl.textContent = `${drivers.length} driver${drivers.length === 1 ? '' : 's'}`;
+
+            this.renderFleetDriversList(drivers);
+            this.renderFleetDriversMap(drivers, !isSilent);
+        } catch (err) {
+            if (listEl && !isSilent) {
+                listEl.innerHTML = `<div class="text-center text-danger" style="padding: 24px;">Failed to load live driver GPS: ${this.escapeHtml(err.message)}</div>`;
+            }
+        }
+    }
+
+    renderFleetDriversList(drivers) {
+        const listEl = document.getElementById('dt-fleet-drivers-list');
+        if (!listEl) return;
+
+        if (!drivers || drivers.length === 0) {
+            listEl.innerHTML = `
+                <div class="text-center text-muted" style="padding: 40px 16px;">
+                    <i class="fa-solid fa-motorcycle" style="font-size: 32px; color: #CBD5E1; margin-bottom: 10px;"></i>
+                    <div style="font-weight: 700; color: #334155;">No Drivers Found</div>
+                    <div style="font-size: 12px; margin-top: 4px;">Try switching filter tabs or clearing search.</div>
+                </div>
+            `;
+            return;
         }
 
-        // Fetch Initial Data
-        await this.fetchDeliveryTrackingData();
+        listEl.innerHTML = drivers.map(d => {
+            const isSelected = this.selectedFleetDriverId === d.id;
+            const hasActive = !!d.active_order;
+            const statusColor = hasActive ? '#2563EB' : (d.is_online ? '#10B981' : '#64748B');
+            const statusBg = hasActive ? '#DBEAFE' : (d.is_online ? '#DCFCE7' : '#F1F5F9');
+            const statusLabel = hasActive ? `ON ORDER #${d.active_order.order_id}` : (d.is_online ? 'ONLINE' : 'OFFLINE');
+            const locMeta = [d.district, d.state].filter(Boolean).join(', ') || 'Location N/A';
+            const freshness = this._formatSecondsAgo(d.seconds_ago);
 
-        // Start 10-second auto-refresh timer
-        this.startDeliveryTrackingAutoRefresh();
+            return `
+                <div id="fleet-driver-card-${d.id}" onclick="app.focusFleetDriver(${d.id})"
+                    style="padding: 12px 14px; border-radius: 12px; border: 1.5px solid ${isSelected ? '#2563EB' : '#E2E8F0'}; background: ${isSelected ? '#EFF6FF' : '#FFFFFF'}; cursor: pointer; transition: all 0.15s ease;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+                        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                            <span style="width: 10px; height: 10px; border-radius: 50%; background: ${statusColor}; flex-shrink: 0;"></span>
+                            <strong style="font-size: 13.5px; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">#${d.id} ${this.escapeHtml(d.full_name)}</strong>
+                        </div>
+                        <span style="font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 12px; background: ${statusBg}; color: ${statusColor}; white-space: nowrap;">${statusLabel}</span>
+                    </div>
+                    <div style="font-size: 12px; color: #475569; display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px;">
+                        <span><i class="fa-solid fa-phone" style="font-size: 10px;"></i> ${this.escapeHtml(d.phone_number || 'N/A')}</span>
+                        <span><i class="fa-solid fa-id-card" style="font-size: 10px;"></i> ${this.escapeHtml(d.vehicle_number || 'N/A')}</span>
+                    </div>
+                    <div style="font-size: 11.5px; color: #64748B; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                        <span><i class="fa-solid fa-location-dot" style="color: ${d.has_location ? '#FF6B35' : '#94A3B8'};"></i> ${d.has_location ? `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)} • ${freshness}` : 'No GPS signal yet'} (${this.escapeHtml(locMeta)})</span>
+                        ${d.has_location ? `<span style="color: #2563EB; font-weight: 700;">Locate &rarr;</span>` : ''}
+                    </div>
+                    ${hasActive ? `
+                        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #CBD5E1; font-size: 11.5px; color: #1E3A8A;">
+                            <i class="fa-solid fa-store"></i> ${this.escapeHtml(d.active_order.mess_name || 'Mess')} &rarr; <strong>${this.escapeHtml(d.active_order.customer_name || 'Customer')}</strong>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }).join('');
+    }
+
+    _buildFleetMarkerIcon(driver) {
+        const hasActive = !!driver.active_order;
+        const fill = hasActive ? '#2563EB' : (driver.is_online ? '#10B981' : '#64748B');
+        return {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: hasActive ? 11 : 9,
+            fillColor: fill,
+            fillOpacity: 1,
+            strokeWeight: 3,
+            strokeColor: '#FFFFFF',
+        };
+    }
+
+    _buildFleetInfoHtml(d) {
+        const freshness = this._formatSecondsAgo(d.seconds_ago);
+        const mapsUrl = `https://www.google.com/maps?q=${d.latitude},${d.longitude}`;
+        const statusText = d.active_order
+            ? `<span style="color:#2563EB;font-weight:800;">On Delivery #${d.active_order.order_id} (${this.escapeHtml(d.active_order.status || '')})</span>`
+            : (d.is_online ? '<span style="color:#16A34A;font-weight:800;">Online &amp; Available</span>' : '<span style="color:#64748B;font-weight:700;">Offline (Last Known)</span>');
+        return `
+            <div style="padding: 6px 4px; font-family: Inter, sans-serif; min-width: 220px;">
+                <div style="font-weight: 800; font-size: 14px; color: #0F172A; margin-bottom: 4px;">
+                    <i class="fa-solid fa-motorcycle" style="color:#2563EB;margin-right:4px;"></i> #${d.id} ${this.escapeHtml(d.full_name)}
+                </div>
+                <div style="font-size: 12px; margin-bottom: 4px;">${statusText}</div>
+                <div style="font-size: 11.5px; color: #475569; line-height: 1.5;">
+                    <div><strong>Vehicle:</strong> ${this.escapeHtml(d.vehicle_number || 'N/A')}</div>
+                    <div><strong>Phone:</strong> <a href="tel:${this.escapeHtml(d.phone_number || '')}" style="color:#2563EB;font-weight:700;text-decoration:none;">${this.escapeHtml(d.phone_number || 'N/A')}</a></div>
+                    <div><strong>Vendor:</strong> ${this.escapeHtml(d.vendor_name || 'Independent')}</div>
+                    <div><strong>GPS:</strong> ${d.latitude.toFixed(5)}, ${d.longitude.toFixed(5)} (${freshness})</div>
+                    ${d.active_order ? `<div><strong>Route:</strong> ${this.escapeHtml(d.active_order.mess_name)} &rarr; ${this.escapeHtml(d.active_order.customer_name)}</div>` : ''}
+                </div>
+                <div style="margin-top: 8px; display: flex; gap: 8px;">
+                    <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="background:#EFF6FF;color:#1D4ED8;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:700;text-decoration:none;">Open in Maps</a>
+                </div>
+            </div>
+        `;
+    }
+
+    renderFleetDriversMap(drivers, shouldFitBounds = false) {
+        const mapEl = document.getElementById('dt-fleet-map');
+        if (!mapEl) return;
+        if (typeof google === 'undefined' || !google.maps) {
+            mapEl.innerHTML = '<div class="text-center text-muted" style="padding: 40px;">Google Maps SDK failed to load. Check API key or connection.</div>';
+            return;
+        }
+
+        if (!this.fleetMap) {
+            this.fleetMap = new google.maps.Map(mapEl, {
+                center: { lat: 19.0948, lng: 74.7480 }, // Ahilyanagar/Pune corridor default
+                zoom: 8,
+                mapTypeControl: true,
+                streetViewControl: false,
+                fullscreenControl: true,
+            });
+            this.fleetInfoWindow = new google.maps.InfoWindow();
+        }
+
+        const activeIds = new Set();
+        const bounds = new google.maps.LatLngBounds();
+        let hasValidPin = false;
+
+        drivers.forEach(d => {
+            if (!d.has_location) return;
+            activeIds.add(d.id);
+            const pos = { lat: parseFloat(d.latitude), lng: parseFloat(d.longitude) };
+            bounds.extend(pos);
+            hasValidPin = true;
+
+            if (this.fleetMarkers[d.id]) {
+                this.fleetMarkers[d.id].setPosition(pos);
+                this.fleetMarkers[d.id].setIcon(this._buildFleetMarkerIcon(d));
+            } else {
+                const marker = new google.maps.Marker({
+                    position: pos,
+                    map: this.fleetMap,
+                    title: `#${d.id} ${d.full_name}`,
+                    icon: this._buildFleetMarkerIcon(d),
+                });
+                marker.addListener('click', () => this.focusFleetDriver(d.id));
+                this.fleetMarkers[d.id] = marker;
+            }
+        });
+
+        Object.keys(this.fleetMarkers).forEach(idStr => {
+            const idNum = parseInt(idStr, 10);
+            if (!activeIds.has(idNum)) {
+                this.fleetMarkers[idNum].setMap(null);
+                delete this.fleetMarkers[idNum];
+            }
+        });
+
+        if (this.selectedFleetDriverId && this.fleetMarkers[this.selectedFleetDriverId]) {
+            if (shouldFitBounds) {
+                this.focusFleetDriver(this.selectedFleetDriverId);
+            }
+        } else if (shouldFitBounds && hasValidPin) {
+            this.fleetMap.fitBounds(bounds);
+            google.maps.event.trigger(this.fleetMap, 'resize');
+        }
+    }
+
+    fitAllFleetDrivers() {
+        if (!this.fleetMap) return;
+        this.selectedFleetDriverId = null;
+        if (this.fleetInfoWindow) this.fleetInfoWindow.close();
+        const bounds = new google.maps.LatLngBounds();
+        let count = 0;
+        (this.currentFleetDrivers || []).forEach(d => {
+            if (d.has_location) {
+                bounds.extend({ lat: parseFloat(d.latitude), lng: parseFloat(d.longitude) });
+                count++;
+            }
+        });
+        if (count > 0) {
+            this.fleetMap.fitBounds(bounds);
+        }
+        this.renderFleetDriversList(this.currentFleetDrivers || []);
+    }
+
+    focusFleetDriver(driverId) {
+        const driver = (this.currentFleetDrivers || []).find(d => d.id === driverId);
+        if (!driver) return;
+
+        this.selectedFleetDriverId = driverId;
+        this.renderFleetDriversList(this.currentFleetDrivers || []);
+
+        const card = document.getElementById(`fleet-driver-card-${driverId}`);
+        if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        if (!driver.has_location) {
+            this.showToast(`Driver #${driver.id} (${driver.full_name}) has no GPS coordinates recorded yet.`, 'warning');
+            return;
+        }
+
+        if (this.fleetMap && this.fleetMarkers[driverId]) {
+            const pos = { lat: parseFloat(driver.latitude), lng: parseFloat(driver.longitude) };
+            this.fleetMap.panTo(pos);
+            if ((this.fleetMap.getZoom() || 0) < 15) {
+                this.fleetMap.setZoom(15);
+            }
+            if (this.fleetInfoWindow) {
+                this.fleetInfoWindow.setContent(this._buildFleetInfoHtml(driver));
+                this.fleetInfoWindow.open(this.fleetMap, this.fleetMarkers[driverId]);
+            }
+        }
     }
 
     async fetchDeliveryTrackingData(isSilent = false) {
@@ -12946,6 +13349,29 @@ LIVE WHATSAPP PREVIEW
         const lng = parseFloat(data.longitude || data.lng);
 
         if (isNaN(lat) || isNaN(lng) || lat === 0) return;
+
+        // 0. Update live Fleet Map marker & roster in real-time when viewing /delivery-tracking
+        if (driverId && this.currentFleetDrivers) {
+            const fleetDriver = this.currentFleetDrivers.find(d => d.id === driverId);
+            if (fleetDriver) {
+                fleetDriver.latitude = lat;
+                fleetDriver.longitude = lng;
+                fleetDriver.has_location = true;
+                fleetDriver.seconds_ago = 0;
+                if (typeof google !== 'undefined' && google.maps && this.fleetMap) {
+                    const pos = { lat, lng };
+                    if (this.fleetMarkers && this.fleetMarkers[driverId]) {
+                        this.fleetMarkers[driverId].setPosition(pos);
+                    }
+                    if (this.selectedFleetDriverId === driverId && this.fleetInfoWindow && this.fleetMarkers[driverId]) {
+                        this.fleetInfoWindow.setContent(this._buildFleetInfoHtml(fleetDriver));
+                    }
+                }
+                if (this.currentPath && this.currentPath.includes('/delivery-tracking') && this.deliveryTrackingMode === 'drivers') {
+                    this.renderFleetDriversList(this.currentFleetDrivers);
+                }
+            }
+        }
 
         // 1. Update in local currentDeliveryOrders
         if (this.currentDeliveryOrders) {

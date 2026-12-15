@@ -57,21 +57,33 @@ try {
 
     $pdo = getDBConnection();
 
-    // 1. Update driver's last known location
-    $stmt = $pdo->prepare("UPDATE drivers SET latitude = ?, longitude = ? WHERE id = ?");
+    // 1. Update driver's last known location and freshness timestamp
+    $stmt = $pdo->prepare("UPDATE drivers SET latitude = ?, longitude = ?, updated_at = NOW() WHERE id = ?");
     $stmt->execute([$lat, $lng, $driverId]);
 
-    // 2. Fetch active orders for driver
+    // 2. Fetch driver metadata + active orders for realtime broadcast
+    $driverStmt = $pdo->prepare("SELECT full_name, phone_number, vehicle_number FROM drivers WHERE id = ? LIMIT 1");
+    $driverStmt->execute([$driverId]);
+    $driverMeta = $driverStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
     $stmt = $pdo->prepare("
-        SELECT o.order_id, o.customer_id, ca.latitude as cust_lat, ca.longitude as cust_lng,
-               d.full_name, d.phone_number, d.vehicle_number
+        SELECT o.order_id, o.customer_id, ca.latitude as cust_lat, ca.longitude as cust_lng
         FROM orders o
         LEFT JOIN customer_addresses ca ON o.customer_id = ca.customer_id
-        JOIN drivers d ON o.driver_id = d.id
         WHERE o.driver_id = ? AND o.status IN ('assigned', 'accepted_by_driver', 'picked_up', 'arrived_at_customer')
     ");
     $stmt->execute([$driverId]);
     $activeOrders = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $basePayload = [
+        'driver_id'      => $driverId,
+        'latitude'       => $lat,
+        'longitude'      => $lng,
+        'driver_name'    => $driverMeta['full_name'] ?? '',
+        'driver_phone'   => $driverMeta['phone_number'] ?? '',
+        'vehicle_number' => $driverMeta['vehicle_number'] ?? '',
+        'updated_at'     => date('Y-m-d H:i:s'),
+    ];
 
     foreach ($activeOrders as $order) {
         $orderId = (int)$order['order_id'];
@@ -82,25 +94,31 @@ try {
         $distance = getDistanceInMeters($lat, $lng, $custLat, $custLng);
         $eta = max(1, (int)round($distance / 416.7)); // 25 km/h avg speed (416.7 m/min)
 
-        $eventPayload = [
-            'order_id'       => $orderId,
-            'customer_id'    => $customerId,
-            'driver_id'      => $driverId,
-            'latitude'       => $lat,
-            'longitude'      => $lng,
-            'distance'       => $distance,
-            'eta'            => $eta,
-            'driver_name'    => $order['full_name'],
-            'driver_phone'   => $order['phone_number'],
-            'vehicle_number' => $order['vehicle_number']
-        ];
+        $eventPayload = array_merge($basePayload, [
+            'order_id'    => $orderId,
+            'customer_id' => $customerId,
+            'distance'    => $distance,
+            'eta'         => $eta,
+        ]);
 
         $orderChannel1 = AblyHelper::getOrderChannel($orderId);
         $orderChannel2 = "order_{$orderId}";
         AblyHelper::publish('DRIVER_LOCATION_UPDATED', $eventPayload, $orderChannel1);
         AblyHelper::publish('DRIVER_LOCATION_UPDATED', $eventPayload, $orderChannel2);
-        AblyHelper::publish('DRIVER_LOCATION_UPDATED', $eventPayload, AblyHelper::getDefaultChannel());
     }
+
+    // Broadcast once to admin/global live map channel even when driver is idle between orders.
+    $globalPayload = $basePayload;
+    if (!empty($activeOrders)) {
+        $firstOrder = $activeOrders[0];
+        $firstCustLat = $firstOrder['cust_lat'] ? (float)$firstOrder['cust_lat'] : 18.5204;
+        $firstCustLng = $firstOrder['cust_lng'] ? (float)$firstOrder['cust_lng'] : 73.8567;
+        $firstDist = getDistanceInMeters($lat, $lng, $firstCustLat, $firstCustLng);
+        $globalPayload['order_id'] = (int)$firstOrder['order_id'];
+        $globalPayload['distance'] = $firstDist;
+        $globalPayload['eta'] = max(1, (int)round($firstDist / 416.7));
+    }
+    AblyHelper::publish('DRIVER_LOCATION_UPDATED', $globalPayload, AblyHelper::getDefaultChannel());
 
     sendSuccess('Location updated successfully', [
         'latitude' => $lat,

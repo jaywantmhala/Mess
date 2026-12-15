@@ -233,8 +233,10 @@ $routes = [
     'GET  /api/admin/drivers/details'          => __DIR__ . '/api/admin/drivers/details.php',
     'POST /api/admin/drivers/edit'             => __DIR__ . '/api/admin/drivers/edit.php',
     'GET  /api/admin/revenue/list'             => __DIR__ . '/api/admin/revenue/list.php',
-    'GET  /api/admin/delivery_tracking/list.php' => __DIR__ . '/api/admin/delivery_tracking/list.php',
-    'GET  /api/admin/delivery-tracking'           => __DIR__ . '/api/admin/delivery_tracking/list.php',
+    'GET  /api/admin/delivery_tracking/list.php'    => __DIR__ . '/api/admin/delivery_tracking/list.php',
+    'GET  /api/admin/delivery-tracking'              => __DIR__ . '/api/admin/delivery_tracking/list.php',
+    'GET  /api/admin/delivery_tracking/drivers.php' => __DIR__ . '/api/admin/delivery_tracking/drivers.php',
+    'GET  /api/admin/delivery-tracking/drivers'      => __DIR__ . '/api/admin/delivery_tracking/drivers.php',
 
     // ── Vendor ────────────────────────────────────────────────────────────
     'POST /api/vendor/signup'                         => __DIR__ . '/api/vendor/signup.php',

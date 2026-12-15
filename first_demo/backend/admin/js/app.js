@@ -8830,7 +8830,7 @@ LIVE WHATSAPP PREVIEW
                         </td>
                         <td class="text-right">
                             <div class="table-actions" style="justify-content: flex-end;">
-                                <button class="btn btn-secondary btn-icon" title="Track Live Location on Map" style="color: #2563EB;" onclick="app.trackDriverOnMap(${driver.id})">
+                                <button type="button" class="btn btn-secondary btn-icon" title="Track Live Location on Map" style="color: #2563EB;" onclick="app.trackDriverOnMap(${driver.id})">
                                     <i class="fa-solid fa-location-crosshairs"></i>
                                 </button>
                                 <button class="btn btn-secondary btn-icon" title="View Driver Details" onclick="app.viewDriverDetails(${driver.id})">
@@ -12387,7 +12387,7 @@ LIVE WHATSAPP PREVIEW
         this.deliveryTrackingMode = 'drivers';
         this.driverFleetQuery = { search: '', status: 'all' };
         this.selectedFleetDriverId = parseInt(driverId, 10) || null;
-        this.navigate('/delivery-tracking');
+        this.navigateTo('/delivery-tracking');
     }
 
     async setDeliveryTrackingMode(mode) {
@@ -12792,10 +12792,12 @@ LIVE WHATSAPP PREVIEW
             }
         });
 
-        if (this.selectedFleetDriverId && this.fleetMarkers[this.selectedFleetDriverId]) {
-            if (shouldFitBounds) {
-                this.focusFleetDriver(this.selectedFleetDriverId);
+        if (this.selectedFleetDriverId && shouldFitBounds) {
+            if (hasValidPin && !this.fleetMarkers[this.selectedFleetDriverId]) {
+                this.fleetMap.fitBounds(bounds);
+                google.maps.event.trigger(this.fleetMap, 'resize');
             }
+            this.focusFleetDriver(this.selectedFleetDriverId);
         } else if (shouldFitBounds && hasValidPin) {
             this.fleetMap.fitBounds(bounds);
             google.maps.event.trigger(this.fleetMap, 'resize');

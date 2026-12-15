@@ -231,6 +231,8 @@ $routes = [
     // ── Admin Drivers & Revenue ───────────────────────────────────────────
     'GET  /api/admin/drivers'                  => __DIR__ . '/api/admin/drivers/list.php',
     'GET  /api/admin/drivers/details'          => __DIR__ . '/api/admin/drivers/details.php',
+    'GET  /api/admin/drivers/work-history'     => __DIR__ . '/api/admin/drivers/work_history.php',
+    'GET  /api/admin/drivers/work_history.php' => __DIR__ . '/api/admin/drivers/work_history.php',
     'POST /api/admin/drivers/edit'             => __DIR__ . '/api/admin/drivers/edit.php',
     'GET  /api/admin/revenue/list'             => __DIR__ . '/api/admin/revenue/list.php',
     'GET  /api/admin/delivery_tracking/list.php'    => __DIR__ . '/api/admin/delivery_tracking/list.php',

@@ -120,6 +120,8 @@ class App {
         this.userQuery = { search: '', status: 'all', sort: 'newest', date: '', country: 'India', state: '', district: '', taluka: '', region: '', area: '', page: 1, limit: 8 };
         this.subscriptionQuery = { search: '', status: 'all', page: 1, limit: 8 };
         this.driverQuery = { search: '', status: 'all', sort: 'newest', date: '', country: 'India', state: '', district: '', taluka: '', region: '', area: '', page: 1, limit: 8 };
+        this.driverWorkHistoryQuery = { action: 'ALL', date: '', order: 'asc' };
+        this.selectedWorkHistoryDriverId = null;
         this.revenueQuery = { search: '', status: 'all', country: 'India', state: '', district: '', taluka: '', region: '', area: '', page: 1, limit: 15 };
         this.payoutQuery = { search: '', status: 'all', page: 1, limit: 15 };
         this.enquiriesQuery = { search: '', status: 'all', state: 'all', district: 'all', taluka: 'all', area: 'all', date_filter: 'all', start_date: '', end_date: '', page: 1, limit: 15 };
@@ -487,6 +489,10 @@ class App {
             else if (cleanRoute === '/drivers/edit') {
                 pageTitle.textContent = 'Edit Delivery Driver';
                 await this.loadEditDriverView(viewContainer);
+            }
+            else if (cleanRoute === '/drivers/work-history') {
+                pageTitle.textContent = 'Driver Work History';
+                await this.loadDriverWorkHistoryPage(viewContainer);
             }
             else if (cleanRoute === '/delivery-tracking') {
                 pageTitle.textContent = 'Live Delivery Tracking';
@@ -4467,11 +4473,21 @@ class App {
         this.loadCustomerHotelsData(customerId, null, foodFilter);
     }
 
-        async viewDriverDetails(id) {
+        async viewDriverDetails(id, activeTab = 'profile') {
         this.showLoader(true);
         try {
-            const res = await api.getDriverDetails(id);
+            if (this.selectedWorkHistoryDriverId !== id) {
+                this.driverWorkHistoryQuery = { action: 'ALL', date: '', order: 'asc' };
+            }
+            this.selectedWorkHistoryDriverId = id;
+
+            const [res, workRes] = await Promise.all([
+                api.getDriverDetails(id),
+                api.getDriverWorkHistory(id, this.driverWorkHistoryQuery).catch(() => ({ success: false, data: { entries: [], stats: {} } }))
+            ]);
             const driver = res.data.driver;
+            const workData = (workRes && workRes.success && workRes.data) ? workRes.data : { driver, entries: [], stats: {} };
+            const totalEntries = (workData.stats && workData.stats.total_entries) || (workData.entries || []).length || 0;
 
             const title = document.getElementById('modal-title');
             const content = document.getElementById('modal-content');
@@ -4500,97 +4516,125 @@ class App {
             }) : 'N/A';
 
             const locationStr = [driver.taluka, driver.district, driver.state, driver.country].filter(Boolean).join(', ') || 'Not set';
+            const tabKey = activeTab === 'work_history' ? 'work_history' : 'profile';
 
             content.innerHTML = `
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
-                    <div class="modal-detail-row">
-                        <strong>Driver ID</strong>
-                        <span>#${driver.id}</span>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); margin-bottom: 16px;">
+                    <div class="modal-tabs" style="margin-bottom: 0; border-bottom: none;">
+                        <button type="button" id="driver-tab-btn-profile" class="modal-tab-btn ${tabKey === 'profile' ? 'active' : ''}" onclick="app.switchDriverDetailsTab('profile')">
+                            <i class="fa-solid fa-id-badge"></i> Driver Details
+                        </button>
+                        <button type="button" id="driver-tab-btn-work_history" class="modal-tab-btn ${tabKey === 'work_history' ? 'active' : ''}" onclick="app.switchDriverDetailsTab('work_history')">
+                            <i class="fa-solid fa-clock-rotate-left"></i> Work History (${totalEntries})
+                        </button>
                     </div>
-                    <div class="modal-detail-row">
-                        <strong>Vehicle Number</strong>
-                        <span style="font-family: monospace; font-weight: 700; background: var(--bg-surface); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border-color);">
-                            ${this.escapeHtml(driver.vehicle_number || 'N/A')}
-                        </span>
-                    </div>
-                    <div class="modal-detail-row">
-                        <strong>Full Name</strong>
-                        <span>${this.escapeHtml(driver.full_name)}</span>
-                    </div>
-                    <div class="modal-detail-row">
-                        <strong>Email Address</strong>
-                        <span>${this.escapeHtml(driver.email || 'N/A')}</span>
-                    </div>
-                    <div class="modal-detail-row">
-                        <strong>Phone Number</strong>
-                        <div style="display: flex; gap: 8px; align-items: center;">
-                            <a href="tel:${driver.phone_number}" style="font-weight: 600; text-decoration: none; color: var(--accent-primary);">
-                                <i class="fa-solid fa-phone"></i> ${driver.phone_number || 'N/A'}
-                            </a>
-                            ${cleanPhone ? `
-                                <a href="https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}" target="_blank" class="btn btn-sm" style="background: #25D366; color: white; padding: 2px 8px; font-size: 11px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; text-decoration: none;">
-                                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                    <button type="button" class="btn btn-secondary btn-sm" style="margin-bottom: 6px; color: #0F766E; border-color: #99F6E4; background: #F0FDFA; font-weight: 700;" onclick="app.openDriverWorkHistoryPage(${driver.id})">
+                        <i class="fa-solid fa-up-right-from-square"></i> Open Full Work History Page
+                    </button>
+                </div>
+
+                <div id="driver-detail-pane-profile" style="display: ${tabKey === 'profile' ? 'block' : 'none'};">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+                        <div class="modal-detail-row">
+                            <strong>Driver ID</strong>
+                            <span>#${driver.id}</span>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Vehicle Number</strong>
+                            <span style="font-family: monospace; font-weight: 700; background: var(--bg-surface); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border-color);">
+                                ${this.escapeHtml(driver.vehicle_number || 'N/A')}
+                            </span>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Full Name</strong>
+                            <span>${this.escapeHtml(driver.full_name)}</span>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Email Address</strong>
+                            <span>${this.escapeHtml(driver.email || 'N/A')}</span>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Phone Number</strong>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <a href="tel:${driver.phone_number}" style="font-weight: 600; text-decoration: none; color: var(--accent-primary);">
+                                    <i class="fa-solid fa-phone"></i> ${driver.phone_number || 'N/A'}
                                 </a>
+                                ${cleanPhone ? `
+                                    <a href="https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}" target="_blank" class="btn btn-sm" style="background: #25D366; color: white; padding: 2px 8px; font-size: 11px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; text-decoration: none;">
+                                        <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                                    </a>
+                                ` : ''}
+                            </div>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Max Order Capacity</strong>
+                            <span><i class="fa-solid fa-box text-primary"></i> ${driver.max_capacity || 3} orders simultaneously</span>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Operating Region</strong>
+                            <span><i class="fa-solid fa-location-dot text-primary"></i> ${this.escapeHtml(locationStr)}</span>
+                        </div>
+                        <div class="modal-detail-row">
+                            <strong>Date Registered</strong>
+                            <span>${dateStr}</span>
+                        </div>
+                    </div>
+
+                    <!-- ASSOCIATED VENDOR CARD -->
+                    <div style="background: var(--bg-surface); padding: 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 20px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
+                            <h4 style="font-size: 14px; font-weight: 700; color: var(--text-primary); margin: 0;">
+                                <i class="fa-solid fa-shop text-primary"></i> Associated Vendor
+                            </h4>
+                            ${driver.vendor_id ? `
+                                <button class="btn btn-secondary btn-sm" onclick="app.closeModal('details-modal'); app.viewVendorDetails(${driver.vendor_id}, 'drivers');">
+                                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Vendor Profile & Fleet
+                                </button>
                             ` : ''}
                         </div>
-                    </div>
-                    <div class="modal-detail-row">
-                        <strong>Max Order Capacity</strong>
-                        <span><i class="fa-solid fa-box text-primary"></i> ${driver.max_capacity || 3} orders simultaneously</span>
-                    </div>
-                    <div class="modal-detail-row">
-                        <strong>Operating Region</strong>
-                        <span><i class="fa-solid fa-location-dot text-primary"></i> ${this.escapeHtml(locationStr)}</span>
-                    </div>
-                    <div class="modal-detail-row">
-                        <strong>Date Registered</strong>
-                        <span>${dateStr}</span>
-                    </div>
-                </div>
-
-                <!-- ASSOCIATED VENDOR CARD -->
-                <div style="background: var(--bg-surface); padding: 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 20px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
-                        <h4 style="font-size: 14px; font-weight: 700; color: var(--text-primary); margin: 0;">
-                            <i class="fa-solid fa-shop text-primary"></i> Associated Vendor
-                        </h4>
                         ${driver.vendor_id ? `
-                            <button class="btn btn-secondary btn-sm" onclick="app.closeModal('details-modal'); app.viewVendorDetails(${driver.vendor_id}, 'drivers');">
-                                <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Vendor Profile & Fleet
-                            </button>
-                        ` : ''}
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                                <div class="modal-detail-row">
+                                    <strong>Vendor Name</strong>
+                                    <span style="font-weight: 700; color: var(--accent-primary);">${this.escapeHtml(driver.vendor_name || 'Vendor #' + driver.vendor_id)}</span>
+                                </div>
+                                <div class="modal-detail-row">
+                                    <strong>Business / Hotel</strong>
+                                    <span>${this.escapeHtml(driver.vendor_business_name || 'N/A')}</span>
+                                </div>
+                                <div class="modal-detail-row">
+                                    <strong>Vendor Phone</strong>
+                                    <span><i class="fa-solid fa-phone"></i> ${this.escapeHtml(driver.vendor_phone || 'N/A')}</span>
+                                </div>
+                                <div class="modal-detail-row">
+                                    <strong>Vendor Email</strong>
+                                    <span><i class="fa-solid fa-envelope"></i> ${this.escapeHtml(driver.vendor_email || 'N/A')}</span>
+                                </div>
+                            </div>
+                        ` : `
+                            <div style="color: var(--text-muted); font-size: 13px; padding: 10px 0;">
+                                <i class="fa-solid fa-info-circle"></i> This driver is currently registered as an <strong>Independent Driver</strong> and is not linked to any specific vendor.
+                            </div>
+                        `}
                     </div>
-                    ${driver.vendor_id ? `
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                            <div class="modal-detail-row">
-                                <strong>Vendor Name</strong>
-                                <span style="font-weight: 700; color: var(--accent-primary);">${this.escapeHtml(driver.vendor_name || 'Vendor #' + driver.vendor_id)}</span>
-                            </div>
-                            <div class="modal-detail-row">
-                                <strong>Business / Hotel</strong>
-                                <span>${this.escapeHtml(driver.vendor_business_name || 'N/A')}</span>
-                            </div>
-                            <div class="modal-detail-row">
-                                <strong>Vendor Phone</strong>
-                                <span><i class="fa-solid fa-phone"></i> ${this.escapeHtml(driver.vendor_phone || 'N/A')}</span>
-                            </div>
-                            <div class="modal-detail-row">
-                                <strong>Vendor Email</strong>
-                                <span><i class="fa-solid fa-envelope"></i> ${this.escapeHtml(driver.vendor_email || 'N/A')}</span>
-                            </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-secondary" style="color: #0F766E; border-color: #99F6E4; background: #F0FDFA; font-weight: 700;" onclick="app.switchDriverDetailsTab('work_history')">
+                            <i class="fa-solid fa-camera"></i> View Meter &amp; Selfie Work History (${totalEntries})
+                        </button>
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn btn-secondary" onclick="app.closeModal('details-modal')">Close</button>
+                            <button class="btn btn-primary" onclick="app.closeModal('details-modal'); app.editDriverRoute(${driver.id})">
+                                <i class="fa-solid fa-pen-to-square"></i> Edit Driver
+                            </button>
                         </div>
-                    ` : `
-                        <div style="color: var(--text-muted); font-size: 13px; padding: 10px 0;">
-                            <i class="fa-solid fa-info-circle"></i> This driver is currently registered as an <strong>Independent Driver</strong> and is not linked to any specific vendor.
-                        </div>
-                    `}
+                    </div>
                 </div>
 
-                <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                    <button class="btn btn-secondary" onclick="app.closeModal('details-modal')">Close</button>
-                    <button class="btn btn-primary" onclick="app.closeModal('details-modal'); app.editDriverRoute(${driver.id})">
-                        <i class="fa-solid fa-pen-to-square"></i> Edit Driver
-                    </button>
+                <div id="driver-detail-pane-work_history" style="display: ${tabKey === 'work_history' ? 'block' : 'none'};">
+                    <div id="driver-work-history-modal-body">
+                        ${this._renderDriverWorkHistorySectionHtml(workData, 'modal')}
+                    </div>
                 </div>
             `;
 
@@ -4600,6 +4644,371 @@ class App {
         } finally {
             this.showLoader(false);
         }
+    }
+
+    switchDriverDetailsTab(tabName) {
+        const tabs = ['profile', 'work_history'];
+        tabs.forEach(t => {
+            const btn = document.getElementById(`driver-tab-btn-${t}`);
+            const pane = document.getElementById(`driver-detail-pane-${t}`);
+            if (btn) btn.classList.toggle('active', t === tabName);
+            if (pane) pane.style.display = t === tabName ? 'block' : 'none';
+        });
+    }
+
+    openDriverWorkHistoryPage(driverId) {
+        const id = parseInt(driverId, 10) || this.selectedWorkHistoryDriverId;
+        if (!id) return;
+        this.selectedWorkHistoryDriverId = id;
+        this.driverWorkHistoryQuery = { action: 'ALL', date: '', order: 'asc' };
+        this.closeModal('details-modal');
+        this.navigateTo('/drivers/work-history?id=' + id);
+    }
+
+    async loadDriverWorkHistoryPage(container) {
+        const idParam = this.decodedQuery ? this.decodedQuery.get('id') : null;
+        const driverId = parseInt(idParam || this.selectedWorkHistoryDriverId, 10);
+
+        if (!driverId) {
+            container.innerHTML = `
+                <div class="card" style="padding: 36px; text-align: center; border-radius: 16px;">
+                    <i class="fa-solid fa-motorcycle" style="font-size: 36px; color: #94A3B8; margin-bottom: 12px;"></i>
+                    <h3 style="margin: 0 0 8px;">No Driver Selected</h3>
+                    <p style="color: #64748B; margin-bottom: 16px;">Select a driver from the Delivery Drivers directory to inspect their work history.</p>
+                    <button type="button" class="btn btn-primary" onclick="app.navigateTo('/drivers')">
+                        <i class="fa-solid fa-arrow-left"></i> Go to Delivery Drivers
+                    </button>
+                </div>
+            `;
+            return;
+        }
+
+        this.selectedWorkHistoryDriverId = driverId;
+        container.innerHTML = `
+            <div class="text-center text-muted" style="padding: 60px;">
+                <i class="fa-solid fa-spinner fa-spin" style="font-size: 28px; color: var(--accent-primary);"></i>
+                <p style="margin-top: 10px; font-weight: 600;">Loading driver work history...</p>
+            </div>
+        `;
+
+        try {
+            const res = await api.getDriverWorkHistory(driverId, this.driverWorkHistoryQuery);
+            if (!res || !res.success || !res.data || !res.data.driver) {
+                throw new Error(res?.message || 'Unable to load driver work history');
+            }
+            const data = res.data;
+            const d = data.driver;
+            const onlineBadge = d.is_online
+                ? '<span class="badge" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; font-size:12px; padding:4px 10px; font-weight:700;"><i class="fa-solid fa-circle" style="font-size:7px; color:#16a34a; margin-right:5px;"></i>Online</span>'
+                : '<span class="badge" style="background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1; font-size:12px; padding:4px 10px; font-weight:600;"><i class="fa-regular fa-circle" style="font-size:7px; margin-right:5px;"></i>Offline</span>';
+
+            container.innerHTML = `
+                <div style="display: flex; flex-direction: column; gap: 16px;">
+                    <div class="card" style="padding: 18px 20px; border-radius: 16px; border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+                        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-secondary" onclick="app.navigateTo('/drivers')" style="font-weight: 700;">
+                                <i class="fa-solid fa-arrow-left"></i> Back to Drivers
+                            </button>
+                            <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #0F766E, #14B8A6); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                            </div>
+                            <div>
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F172A;">#${d.id} ${this.escapeHtml(d.full_name)} &mdash; Work History</h3>
+                                    ${onlineBadge}
+                                </div>
+                                <div style="font-size: 12.5px; color: #64748B; margin-top: 3px; display: flex; gap: 12px; flex-wrap: wrap;">
+                                    <span><i class="fa-solid fa-phone"></i> ${this.escapeHtml(d.phone_number || 'N/A')}</span>
+                                    <span><i class="fa-solid fa-motorcycle"></i> ${this.escapeHtml(d.vehicle_number || 'N/A')}</span>
+                                    ${d.vendor_name ? `<span><i class="fa-solid fa-shop"></i> ${this.escapeHtml(d.vendor_name)}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-secondary" onclick="app.viewDriverDetails(${d.id}, 'profile')" style="font-weight: 700;">
+                                <i class="fa-solid fa-eye"></i> Driver Profile
+                            </button>
+                            <button type="button" class="btn btn-primary" onclick="app.trackDriverOnMap(${d.id})" style="font-weight: 700;">
+                                <i class="fa-solid fa-location-crosshairs"></i> Track Live Location
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="driver-work-history-page-body">
+                        ${this._renderDriverWorkHistorySectionHtml(data, 'page')}
+                    </div>
+                </div>
+            `;
+        } catch (err) {
+            container.innerHTML = `
+                <div class="card" style="padding: 36px; text-align: center; border-radius: 16px;">
+                    <i class="fa-solid fa-triangle-exclamation" style="font-size: 32px; color: #DC2626; margin-bottom: 10px;"></i>
+                    <h3 style="margin: 0 0 8px;">Failed to Load Work History</h3>
+                    <p style="color: #64748B; margin-bottom: 16px;">${this.escapeHtml(err.message)}</p>
+                    <button type="button" class="btn btn-secondary" onclick="app.navigateTo('/drivers')">Back to Drivers</button>
+                </div>
+            `;
+        }
+    }
+
+    async updateDriverWorkHistoryFilter(driverId, mode, key, value) {
+        if (key === 'reset') {
+            this.driverWorkHistoryQuery = { action: 'ALL', date: '', order: 'asc' };
+        } else if (key === 'order') {
+            this.driverWorkHistoryQuery.order = value === 'desc' ? 'desc' : 'asc';
+        } else if (key === 'action') {
+            this.driverWorkHistoryQuery.action = value || 'ALL';
+        } else if (key === 'date') {
+            this.driverWorkHistoryQuery.date = value || '';
+        }
+
+        const targetId = mode === 'page' ? 'driver-work-history-page-body' : 'driver-work-history-modal-body';
+        const targetEl = document.getElementById(targetId);
+        if (!targetEl) return;
+
+        targetEl.innerHTML = `
+            <div class="text-center text-muted" style="padding: 32px;">
+                <i class="fa-solid fa-spinner fa-spin" style="font-size: 22px; color: var(--accent-primary);"></i>
+                <p style="margin-top: 8px; font-size: 13px; font-weight: 600;">Updating work history entries...</p>
+            </div>
+        `;
+
+        try {
+            const res = await api.getDriverWorkHistory(driverId, this.driverWorkHistoryQuery);
+            if (!res || !res.success || !res.data) {
+                throw new Error(res?.message || 'Failed to refresh work history');
+            }
+            targetEl.innerHTML = this._renderDriverWorkHistorySectionHtml(res.data, mode);
+        } catch (err) {
+            targetEl.innerHTML = `<div class="text-center text-danger" style="padding: 24px;">${this.escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    _formatShiftDuration(seconds) {
+        if (seconds === null || seconds === undefined || isNaN(seconds) || seconds < 0) return '';
+        const mins = Math.floor(seconds / 60);
+        const hrs = Math.floor(mins / 60);
+        const remMins = mins % 60;
+        if (hrs > 0) return `${hrs}h ${remMins}m`;
+        if (mins > 0) return `${mins}m`;
+        return `${seconds}s`;
+    }
+
+    _renderDriverWorkHistorySectionHtml(data, mode = 'modal') {
+        const driver = data.driver || {};
+        const stats = data.stats || {};
+        const entries = data.entries || [];
+        this.currentWorkHistoryEntries = entries;
+
+        const q = this.driverWorkHistoryQuery || { action: 'ALL', date: '', order: 'asc' };
+        const driverId = driver.id || this.selectedWorkHistoryDriverId || 0;
+        const safeMode = mode === 'page' ? 'page' : 'modal';
+
+        const formatDateTime = (ts) => {
+            if (!ts) return 'N/A';
+            const d = new Date(String(ts).replace(' ', 'T'));
+            if (isNaN(d.getTime())) return this.escapeHtml(String(ts));
+            return d.toLocaleString('en-IN', {
+                day: '2-digit', month: 'short', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', hour12: true
+            });
+        };
+
+        const timelineHtml = entries.length === 0 ? `
+            <div style="text-align: center; padding: 44px 20px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 14px;">
+                <i class="fa-solid fa-gauge-high" style="font-size: 34px; color: #94A3B8; margin-bottom: 10px;"></i>
+                <div style="font-size: 15px; font-weight: 800; color: #1E293B;">No Duty / Meter Entries Found</div>
+                <div style="font-size: 12.5px; color: #64748B; margin-top: 4px; max-width: 420px; margin-left: auto; margin-right: auto;">
+                    When the driver toggles Online or Offline from the Driver App with vehicle meter &amp; selfie photos, each entry appears here in sequence.
+                </div>
+            </div>
+        ` : entries.map(entry => {
+            const isOnline = entry.action_type === 'ONLINE';
+            const badgeBg = isOnline ? '#DCFCE7' : '#FEF3C7';
+            const badgeColor = isOnline ? '#15803D' : '#B45309';
+            const badgeBorder = isOnline ? '#86EFAC' : '#FCD34D';
+            const seqBg = isOnline ? '#16A34A' : '#D97706';
+            const actionLabel = isOnline ? 'WENT ONLINE (CHECK-IN)' : 'WENT OFFLINE (CHECK-OUT)';
+            const hasCoords = entry.latitude !== null && entry.longitude !== null && !isNaN(entry.latitude) && !isNaN(entry.longitude);
+            const mapsUrl = hasCoords ? `https://www.google.com/maps?q=${entry.latitude},${entry.longitude}` : '';
+            const shiftDurationStr = this._formatShiftDuration(entry.shift_duration_seconds);
+            const readingText = (entry.odometer_reading !== null && entry.odometer_reading !== '')
+                ? `${this.escapeHtml(entry.odometer_reading)}`
+                : 'Not entered';
+
+            return `
+                <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-left: 4px solid ${seqBg}; border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(15,23,42,0.04);">
+                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #F1F5F9;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span style="display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 28px; padding: 0 10px; border-radius: 999px; background: ${seqBg}; color: #FFFFFF; font-size: 12px; font-weight: 800;">
+                                #${entry.sequence_no}
+                            </span>
+                            <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: ${badgeBg}; color: ${badgeColor}; border: 1px solid ${badgeBorder}; font-size: 11px; font-weight: 800;">
+                                <i class="fa-solid ${isOnline ? 'fa-play-circle' : 'fa-stop-circle'}"></i> ${actionLabel}
+                            </span>
+                            ${entry.distance_km !== null ? `
+                                <span style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 11px; font-weight: 800;">
+                                    <i class="fa-solid fa-road"></i> +${entry.distance_km} km shift
+                                </span>
+                            ` : ''}
+                            ${shiftDurationStr ? `
+                                <span style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #F5F3FF; color: #6D28D9; border: 1px solid #DDD6FE; font-size: 11px; font-weight: 800;">
+                                    <i class="fa-regular fa-hourglass-half"></i> ${shiftDurationStr}
+                                </span>
+                            ` : ''}
+                        </div>
+                        <div style="font-size: 12px; font-weight: 700; color: #475569; display: flex; align-items: center; gap: 6px;">
+                            <i class="fa-regular fa-calendar"></i> ${formatDateTime(entry.created_at)}
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: stretch;">
+                        <!-- Reading & GPS Meta -->
+                        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                            <div>
+                                <div style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em;">
+                                    Odometer / Meter Reading
+                                </div>
+                                <div style="font-family: monospace; font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 4px;">
+                                    <i class="fa-solid fa-gauge-high" style="color: #0F766E; font-size: 16px; margin-right: 4px;"></i> ${readingText}
+                                </div>
+                            </div>
+                            <div style="padding-top: 8px; border-top: 1px dashed #CBD5E1; font-size: 11.5px; color: #475569; display: flex; flex-direction: column; gap: 4px;">
+                                <div><strong>Log ID:</strong> #${entry.id}</div>
+                                ${hasCoords ? `
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
+                                        <span><i class="fa-solid fa-location-dot" style="color: #EF4444;"></i> ${entry.latitude.toFixed(5)}, ${entry.longitude.toFixed(5)}</span>
+                                        <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="color: #2563EB; font-weight: 700; text-decoration: none;">Maps &rarr;</a>
+                                    </div>
+                                ` : '<div style="color: #94A3B8;"><i class="fa-solid fa-location-dot"></i> GPS not recorded</div>'}
+                            </div>
+                        </div>
+
+                        <!-- Vehicle Meter Photo -->
+                        <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;">
+                            <div style="padding: 8px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 800; color: #0F172A;">
+                                <span><i class="fa-solid fa-tachometer-alt" style="color: #2563EB;"></i> Vehicle Meter Photo</span>
+                                ${entry.meter_photo_url ? `<button type="button" onclick="app.openWorkPhotoPreview(${entry.id}, 'meter')" style="border:none; background:none; color:#2563EB; font-size:11px; font-weight:700; cursor:pointer; padding:0;">Zoom</button>` : ''}
+                            </div>
+                            <div style="position: relative; height: 155px; background: #F1F5F9; display: flex; align-items: center; justify-content: center;">
+                                ${entry.meter_photo_url ? `
+                                    <img src="${this.escapeHtml(entry.meter_photo_url)}" alt="Meter Photo #${entry.sequence_no}"
+                                         onclick="app.openWorkPhotoPreview(${entry.id}, 'meter')"
+                                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                         style="width: 100%; height: 100%; object-fit: cover; cursor: zoom-in;" />
+                                    <div style="display: none; flex-direction: column; align-items: center; justify-content: center; color: #94A3B8; font-size: 12px; padding: 12px; text-align: center;">
+                                        <i class="fa-regular fa-image" style="font-size: 22px; margin-bottom: 4px;"></i> Image unavailable
+                                    </div>
+                                ` : '<div style="color: #94A3B8; font-size: 12px;">No meter photo</div>'}
+                            </div>
+                        </div>
+
+                        <!-- Driver Selfie Photo -->
+                        <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;">
+                            <div style="padding: 8px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 800; color: #0F172A;">
+                                <span><i class="fa-solid fa-camera-retro" style="color: #0F766E;"></i> Driver Selfie Photo</span>
+                                ${entry.selfie_photo_url ? `<button type="button" onclick="app.openWorkPhotoPreview(${entry.id}, 'selfie')" style="border:none; background:none; color:#0F766E; font-size:11px; font-weight:700; cursor:pointer; padding:0;">Zoom</button>` : ''}
+                            </div>
+                            <div style="position: relative; height: 155px; background: #F1F5F9; display: flex; align-items: center; justify-content: center;">
+                                ${entry.selfie_photo_url ? `
+                                    <img src="${this.escapeHtml(entry.selfie_photo_url)}" alt="Selfie Photo #${entry.sequence_no}"
+                                         onclick="app.openWorkPhotoPreview(${entry.id}, 'selfie')"
+                                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                         style="width: 100%; height: 100%; object-fit: cover; cursor: zoom-in;" />
+                                    <div style="display: none; flex-direction: column; align-items: center; justify-content: center; color: #94A3B8; font-size: 12px; padding: 12px; text-align: center;">
+                                        <i class="fa-regular fa-image" style="font-size: 22px; margin-bottom: 4px;"></i> Image unavailable
+                                    </div>
+                                ` : '<div style="color: #94A3B8; font-size: 12px;">No selfie photo</div>'}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+                <!-- Stats Strip -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px;">
+                    <div style="padding: 12px 14px; border-radius: 12px; background: #F8FAFC; border: 1px solid #E2E8F0;">
+                        <div style="font-size: 10.5px; font-weight: 700; color: #64748B; text-transform: uppercase;">Total Entries</div>
+                        <div style="font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 2px;">${stats.total_entries ?? entries.length}</div>
+                    </div>
+                    <div style="padding: 12px 14px; border-radius: 12px; background: #F0FDF4; border: 1px solid #BBF7D0;">
+                        <div style="font-size: 10.5px; font-weight: 700; color: #15803D; text-transform: uppercase;">Online Check-ins</div>
+                        <div style="font-size: 20px; font-weight: 800; color: #16A34A; margin-top: 2px;">${stats.online_count ?? 0}</div>
+                    </div>
+                    <div style="padding: 12px 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A;">
+                        <div style="font-size: 10.5px; font-weight: 700; color: #B45309; text-transform: uppercase;">Offline Check-outs</div>
+                        <div style="font-size: 20px; font-weight: 800; color: #D97706; margin-top: 2px;">${stats.offline_count ?? 0}</div>
+                    </div>
+                    <div style="padding: 12px 14px; border-radius: 12px; background: #EFF6FF; border: 1px solid #BFDBFE;">
+                        <div style="font-size: 10.5px; font-weight: 700; color: #1D4ED8; text-transform: uppercase;">Distance Logged</div>
+                        <div style="font-size: 20px; font-weight: 800; color: #2563EB; margin-top: 2px;">${stats.total_distance_km ?? 0} km</div>
+                    </div>
+                </div>
+
+                <!-- Filters & Sequence Toggle -->
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;">
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-sm ${q.action === 'ALL' ? 'btn-primary' : 'btn-secondary'}" onclick="app.updateDriverWorkHistoryFilter(${driverId}, '${safeMode}', 'action', 'ALL')">All Entries</button>
+                        <button type="button" class="btn btn-sm ${q.action === 'ONLINE' ? 'btn-primary' : 'btn-secondary'}" onclick="app.updateDriverWorkHistoryFilter(${driverId}, '${safeMode}', 'action', 'ONLINE')">Online Only</button>
+                        <button type="button" class="btn btn-sm ${q.action === 'OFFLINE' ? 'btn-primary' : 'btn-secondary'}" onclick="app.updateDriverWorkHistoryFilter(${driverId}, '${safeMode}', 'action', 'OFFLINE')">Offline Only</button>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <input type="date" class="form-control" style="width: auto; padding: 5px 10px; font-size: 12px; height: 34px;" value="${this.escapeHtml(q.date || '')}" onchange="app.updateDriverWorkHistoryFilter(${driverId}, '${safeMode}', 'date', this.value)">
+                        <button type="button" class="btn btn-secondary btn-sm" title="Switch Sequence Order" onclick="app.updateDriverWorkHistoryFilter(${driverId}, '${safeMode}', 'order', '${q.order === 'desc' ? 'asc' : 'desc'}')" style="font-weight: 700;">
+                            <i class="fa-solid ${q.order === 'desc' ? 'fa-arrow-down-9-1' : 'fa-arrow-up-1-9'}"></i>
+                            ${q.order === 'desc' ? 'Newest First' : 'Sequence (#1 &rarr; #N)'}
+                        </button>
+                        ${(q.date || q.action !== 'ALL' || q.order === 'desc') ? `
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="app.updateDriverWorkHistoryFilter(${driverId}, '${safeMode}', 'reset', '')">Reset</button>
+                        ` : ''}
+                    </div>
+                </div>
+
+                <!-- Entries Sequence List -->
+                <div style="display: flex; flex-direction: column; gap: 12px; ${safeMode === 'modal' ? 'max-height: 52vh; overflow-y: auto; padding-right: 4px;' : ''}">
+                    ${timelineHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    openWorkPhotoPreview(entryId, photoKind) {
+        const entry = (this.currentWorkHistoryEntries || []).find(e => e.id === entryId);
+        if (!entry) return;
+        const isMeter = photoKind === 'meter';
+        const url = isMeter ? entry.meter_photo_url : entry.selfie_photo_url;
+        if (!url) return;
+
+        const existing = document.getElementById('work-photo-lightbox');
+        if (existing) existing.remove();
+
+        const label = isMeter ? 'Vehicle Meter Photo' : 'Driver Selfie Photo';
+        const reading = entry.odometer_reading ? `Odometer: ${entry.odometer_reading}` : 'Odometer: Not entered';
+        const overlay = document.createElement('div');
+        overlay.id = 'work-photo-lightbox';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.88);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px);';
+        overlay.onclick = (ev) => { if (ev.target === overlay) overlay.remove(); };
+        overlay.innerHTML = `
+            <div style="background:#FFFFFF;border-radius:16px;max-width:760px;width:100%;overflow:hidden;box-shadow:0 25px 50px rgba(0,0,0,0.4);">
+                <div style="padding:14px 18px;background:#0F172A;color:#FFFFFF;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                    <div>
+                        <div style="font-weight:800;font-size:15px;">Entry #${entry.sequence_no} &bull; ${label} (${this.escapeHtml(entry.action_type)})</div>
+                        <div style="font-size:12px;color:#CBD5E1;margin-top:2px;">${this.escapeHtml(reading)} &bull; ${this.escapeHtml(String(entry.created_at || ''))}</div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <a href="${this.escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="background:#2563EB;color:#fff;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">Open Original</a>
+                        <button type="button" onclick="document.getElementById('work-photo-lightbox')?.remove()" style="background:#334155;color:#fff;border:none;border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:16px;font-weight:700;">&times;</button>
+                    </div>
+                </div>
+                <div style="background:#020617;display:flex;align-items:center;justify-content:center;max-height:75vh;">
+                    <img src="${this.escapeHtml(url)}" alt="${label}" style="max-width:100%;max-height:75vh;object-fit:contain;" />
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
     }
     openDeleteModal(id, type) {
         this.selectedDeleteId = id;
@@ -8832,6 +9241,9 @@ LIVE WHATSAPP PREVIEW
                             <div class="table-actions" style="justify-content: flex-end;">
                                 <button type="button" class="btn btn-secondary btn-icon" title="Track Live Location on Map" style="color: #2563EB;" onclick="app.trackDriverOnMap(${driver.id})">
                                     <i class="fa-solid fa-location-crosshairs"></i>
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-icon" title="Work History (Meter & Selfie)" style="color: #0F766E;" onclick="app.viewDriverDetails(${driver.id}, 'work_history')">
+                                    <i class="fa-solid fa-clock-rotate-left"></i>
                                 </button>
                                 <button class="btn btn-secondary btn-icon" title="View Driver Details" onclick="app.viewDriverDetails(${driver.id})">
                                     <i class="fa-solid fa-eye"></i>

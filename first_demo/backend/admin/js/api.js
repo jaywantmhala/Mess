@@ -225,6 +225,12 @@ class ApiService {
         return await this.request(`/admin/drivers/details?id=${id}`, { method: 'GET' });
     }
 
+    async getDriverWorkHistory(id, { action = 'ALL', date = '', order = 'asc' } = {}) {
+        const params = new URLSearchParams({ id: String(id), action, order });
+        if (date) params.set('date', date);
+        return await this.request(`/admin/drivers/work-history?${params.toString()}`, { method: 'GET' });
+    }
+
     async editDriver(driverData) {
         return await this.request('/admin/drivers/edit', {
             method: 'POST',

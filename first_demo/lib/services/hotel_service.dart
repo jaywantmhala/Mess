@@ -290,7 +290,7 @@ class HotelService {
 
       final status = (sub['status'] ?? '').toString().toUpperCase();
       final remaining = int.tryParse(sub['remaining_deliveries']?.toString() ?? '0') ?? 0;
-      final compRemaining = int.tryParse((sub['complementary_meals_remaining'] ?? 1).toString()) ?? 1;
+      final compRemaining = int.tryParse((sub['complementary_meals_remaining'] ?? 0).toString()) ?? 0;
       final bool isNext = (sub['is_complementary_meal_next'] == true) ||
           (status == 'ACTIVE' && remaining == 1 && compRemaining > 0);
 

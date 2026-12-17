@@ -170,16 +170,17 @@ try {
         $cancelOld = $pdo->prepare("UPDATE customer_subscriptions SET status = 'EXPIRED' WHERE customer_id = ? AND status = 'ACTIVE'");
         $cancelOld->execute([$customerId]);
 
-        $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries);
+        $complementaryMeals  = getPlanComplementaryMealCount($plan);
+        $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries, $complementaryMeals);
 
-        // Create new ACTIVE subscription (+1 complementary meal included)
+        // Create new ACTIVE subscription (complementary meal per plan rules)
         $insSub = $pdo->prepare("
             INSERT INTO customer_subscriptions 
                 (customer_id, plan_id, status, remaining_deliveries, total_deliveries, complementary_meals_remaining, start_date, end_date, created_at, updated_at)
             VALUES 
-                (?, ?, 'ACTIVE', ?, ?, 1, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY), NOW(), NOW())
+                (?, ?, 'ACTIVE', ?, ?, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY), NOW(), NOW())
         ");
-        $insSub->execute([$customerId, $validPlanId, $effectiveDeliveries, $effectiveDeliveries, $duration]);
+        $insSub->execute([$customerId, $validPlanId, $effectiveDeliveries, $effectiveDeliveries, $complementaryMeals, $duration]);
         $subscriptionId = (int)$pdo->lastInsertId();
     }
 

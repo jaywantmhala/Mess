@@ -67,11 +67,26 @@ if (!function_exists('isExcludedSubscriptionPlan')) {
 
 if (!function_exists('getEffectivePlanTotalDeliveries')) {
     /**
-     * Returns total deliveries including +1 complementary meal.
+     * Returns total deliveries including any complementary meals (0 for 1-month plans, 1 otherwise).
      */
-    function getEffectivePlanTotalDeliveries(int $baseTotalDeliveries): int
+    function getEffectivePlanTotalDeliveries(int $baseTotalDeliveries, int $complementaryMeals = 1): int
     {
-        return max(1, $baseTotalDeliveries) + 1;
+        return max(1, $baseTotalDeliveries) + max(0, $complementaryMeals);
+    }
+}
+
+if (!function_exists('getPlanComplementaryMealCount')) {
+    /**
+     * Returns complementary meals granted by a plan:
+     * 1-month (30-day calendar) plans get 0 complementary meals;
+     * short-term / other plans get 1 complementary meal.
+     */
+    function getPlanComplementaryMealCount(array $plan): int
+    {
+        if (isCalendarMonthlyPlan($plan)) {
+            return 0;
+        }
+        return 1;
     }
 }
 
@@ -288,6 +303,7 @@ if (!function_exists('enrichPlansWithComplementaryMetadata')) {
             $isCalendarMonthly = isCalendarMonthlyPlan($plan);
             $isShort           = isShortTrialPlan($plan);
             $isEligible        = !($monthlyOnlyRequired && $isShort);
+            $compMeals         = getPlanComplementaryMealCount($plan);
 
             $plan['base_duration']              = $rawDuration > 0 ? $rawDuration : $effectiveValidity;
             $plan['duration']                   = $effectiveValidity;
@@ -296,11 +312,13 @@ if (!function_exists('enrichPlansWithComplementaryMetadata')) {
             $plan['calendar_month_days']        = $calendarDays;
             $plan['calendar_month_label']       = $calendarMonthLabel;
             $plan['is_short_trial_plan']        = $isShort;
-            $plan['complementary_meals']        = 1;
+            $plan['complementary_meals']        = $compMeals;
             $plan['base_total_deliveries']      = $baseDeliveries;
             $plan['total_deliveries']           = $baseDeliveries;
-            $plan['effective_total_deliveries'] = getEffectivePlanTotalDeliveries($baseDeliveries);
-            $plan['complementary_meal_note']    = '1 Meal Complementary (served FREE as your last meal from your previous order\'s vendor)';
+            $plan['effective_total_deliveries'] = getEffectivePlanTotalDeliveries($baseDeliveries, $compMeals);
+            $plan['complementary_meal_note']    = $compMeals > 0
+                ? '1 Meal Complementary (served FREE as your last meal from your previous order\'s vendor)'
+                : null;
             $plan['is_eligible']                = $isEligible;
             $plan['ineligible_reason']          = $isEligible
                 ? null
@@ -359,7 +377,23 @@ if (!function_exists('resolveComplementaryMealState')) {
             return $default;
         }
 
-        $compRemaining = (int)($subscription['complementary_meals_remaining'] ?? 1);
+        // 1-month (30-day calendar) plans never include a complementary meal
+        $planId = (int)($subscription['plan_id'] ?? 0);
+        if ($planId > 0) {
+            $durStmt = $pdo->prepare("SELECT duration FROM plans WHERE id = ? LIMIT 1");
+            $durStmt->execute([$planId]);
+            $planDur = $durStmt->fetchColumn();
+            if ($planDur === false) {
+                $durStmt = $pdo->prepare("SELECT duration FROM subscription_plans WHERE id = ? LIMIT 1");
+                $durStmt->execute([$planId]);
+                $planDur = $durStmt->fetchColumn();
+            }
+            if ((int)$planDur === 30) {
+                return $default;
+            }
+        }
+
+        $compRemaining = (int)($subscription['complementary_meals_remaining'] ?? 0);
         $remDeliveries = (int)($subscription['remaining_deliveries'] ?? 0);
         $isComplementaryNext = ($compRemaining > 0 && $remDeliveries === 1);
 

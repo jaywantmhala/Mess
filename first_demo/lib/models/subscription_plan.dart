@@ -70,7 +70,7 @@ class SubscriptionPlan {
     this.originalTiffinCharge = 0.0,
     this.discountPercentage = 0.0,
     required this.isActive,
-    this.complementaryMeals = 1,
+    this.complementaryMeals = 0,
     this.isEligible = true,
     this.ineligibleReason,
     this.baseDuration = 0,
@@ -102,7 +102,7 @@ class SubscriptionPlan {
       originalTiffinCharge: double.tryParse((json['original_tiffin_charge'] ?? 0.0).toString()) ?? 0.0,
       discountPercentage: double.tryParse((json['discount_percentage'] ?? 0.0).toString()) ?? 0.0,
       isActive: int.tryParse(json['is_active'].toString()) == 1 || json['is_active'] == true,
-      complementaryMeals: int.tryParse((json['complementary_meals'] ?? 1).toString()) ?? 1,
+      complementaryMeals: int.tryParse((json['complementary_meals'] ?? (parsedBaseDuration == 30 ? 0 : 1)).toString()) ?? (parsedBaseDuration == 30 ? 0 : 1),
       isEligible: json['is_eligible'] == null
           ? true
           : (json['is_eligible'] == true || json['is_eligible'] == 1 || json['is_eligible'] == '1'),

@@ -231,6 +231,8 @@ deliveryCharge: 0.0,
 
 isActive: true,
 
+complementaryMeals: 0,
+
 description: '30 Days Validity',
 
 ),
@@ -1961,13 +1963,14 @@ Wrap(
       textColor: const Color(0xFF334155),
       iconColor: const Color(0xFF475569),
     ),
-    _buildPlanBadge(
-      icon: Icons.card_giftcard_rounded,
-      label: '+${plan.complementaryMeals} Complementary Meal',
-      bgColor: const Color(0xFFDCFCE7),
-      borderColor: const Color(0xFF86EFAC),
-      textColor: const Color(0xFF15803D),
-    ),
+    if (plan.complementaryMeals > 0)
+      _buildPlanBadge(
+        icon: Icons.card_giftcard_rounded,
+        label: '+${plan.complementaryMeals} Complementary Meal',
+        bgColor: const Color(0xFFDCFCE7),
+        borderColor: const Color(0xFF86EFAC),
+        textColor: const Color(0xFF15803D),
+      ),
     _buildPlanBadge(
       icon: Icons.local_offer_rounded,
       label: '15% Offer Applied',
@@ -2065,7 +2068,8 @@ const SizedBox(height: 12),
 
 'Access to all messes in your area',
 
-'${plan.complementaryMeals} Complementary Meal FREE at the end (must be from your previous meal\'s vendor)',
+if (plan.complementaryMeals > 0)
+  '${plan.complementaryMeals} Complementary Meal FREE at the end (must be from your previous meal\'s vendor)',
 
 'Area tiffin charge (₹${((_serviceLocation != null && _serviceLocation!.tiffinCharge > 0) ? _serviceLocation!.tiffinCharge : (plan.tiffinCharge > 0 ? plan.tiffinCharge : 50.0)).toStringAsFixed(0)}${(_serviceLocation?.hasDiscount == true || plan.hasDiscount) ? " • ${(_serviceLocation?.hasDiscount == true ? _serviceLocation!.discountPercentage : plan.discountPercentage).toStringAsFixed(0)}% OFF" : ""}) deducted from wallet per order',
 

@@ -162,13 +162,14 @@ try {
     $txnStmt->execute([$walletId, $planPrice, $txnDescription, $newBalance]);
     $transactionId = (int)$pdo->lastInsertId();
 
-    // 6. Insert new active subscription record (+1 complementary meal included)
-    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries);
+    // 6. Insert new active subscription record (complementary meal per plan rules)
+    $complementaryMeals  = getPlanComplementaryMealCount($plan);
+    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries, $complementaryMeals);
     $insSub = $pdo->prepare("
         INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, completed_deliveries, complementary_meals_remaining, start_date, end_date)
-        VALUES (?, ?, 'ACTIVE', ?, ?, 0, 1, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
+        VALUES (?, ?, 'ACTIVE', ?, ?, 0, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
     ");
-    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $planDuration]);
+    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $complementaryMeals, $planDuration]);
     $subscriptionId = (int)$pdo->lastInsertId();
 
     // 7. Generate subscription delivery dates schedule if subscription_deliveries table exists

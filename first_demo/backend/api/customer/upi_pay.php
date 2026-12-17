@@ -133,14 +133,15 @@ try {
     $cancelOld = $pdo->prepare("UPDATE customer_subscriptions SET status = 'EXPIRED' WHERE customer_id = ? AND status = 'ACTIVE'");
     $cancelOld->execute([$customerId]);
 
-    // Activate new customer subscription (+1 complementary meal included)
-    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries);
+    // Activate new customer subscription (complementary meal per plan rules)
+    $complementaryMeals  = getPlanComplementaryMealCount($plan);
+    $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries, $complementaryMeals);
 
     $insSub = $pdo->prepare("
         INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, complementary_meals_remaining, start_date, end_date)
-        VALUES (?, ?, 'ACTIVE', ?, ?, 1, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
+        VALUES (?, ?, 'ACTIVE', ?, ?, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY))
     ");
-    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $duration]);
+    $insSub->execute([$customerId, $planId, $effectiveDeliveries, $effectiveDeliveries, $complementaryMeals, $duration]);
     $subscriptionId = (int)$pdo->lastInsertId();
 
     // Get wallet_id for transaction logging & balance update

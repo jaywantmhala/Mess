@@ -84,7 +84,8 @@ try {
 
     $planPrice = (float)$plan['price'];
     $duration = getEffectivePlanValidityDays($plan);
-    $planTotalDeliveries = getEffectivePlanTotalDeliveries(resolveEffectivePlanBaseDeliveries($plan));
+    $complementaryMeals = getPlanComplementaryMealCount($plan);
+    $planTotalDeliveries = getEffectivePlanTotalDeliveries(resolveEffectivePlanBaseDeliveries($plan), $complementaryMeals);
 
     // 3. Recharge wallet first (Plan amount is stored in user's wallet)
     $wStmt = $pdo->prepare("SELECT wallet_id, balance FROM wallets WHERE customer_id = ? FOR UPDATE");
@@ -130,13 +131,13 @@ try {
         $endDate->modify("+$duration days");
         $newEndDateStr = $endDate->format('Y-m-d');
 
-        // Update active subscription details (+1 complementary meal included)
+        // Update active subscription details (complementary meal per plan rules)
         $updSub = $pdo->prepare("
             UPDATE customer_subscriptions 
             SET status = 'ACTIVE', 
                 remaining_deliveries = remaining_deliveries + ?, 
                 total_deliveries = total_deliveries + ?, 
-                complementary_meals_remaining = 1,
+                complementary_meals_remaining = ?,
                 complementary_locked_vendor_id = NULL,
                 complementary_locked_hotel_id = NULL,
                 complementary_locked_hotel_name = NULL,
@@ -145,7 +146,7 @@ try {
                 updated_at = NOW() 
             WHERE id = ?
         ");
-        $updSub->execute([$planTotalDeliveries, $planTotalDeliveries, $newEndDateStr, $subscriptionId]);
+        $updSub->execute([$planTotalDeliveries, $planTotalDeliveries, $complementaryMeals, $newEndDateStr, $subscriptionId]);
 
         // Calculate start date for new calendar (the day after old end date)
         $oldEndDate = new DateTime($currentSub['end_date']);
@@ -163,10 +164,10 @@ try {
         $newEndDateStr = $endDate->format('Y-m-d');
 
         $insSub = $pdo->prepare("
-            INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, completed_deliveries, start_date, end_date, renewal_status)
-            VALUES (?, ?, 'ACTIVE', ?, ?, 0, ?, ?, 'NONE')
+            INSERT INTO customer_subscriptions (customer_id, plan_id, status, remaining_deliveries, total_deliveries, completed_deliveries, complementary_meals_remaining, start_date, end_date, renewal_status)
+            VALUES (?, ?, 'ACTIVE', ?, ?, 0, ?, ?, ?, 'NONE')
         ");
-        $insSub->execute([$customerId, $targetPlanId, $planTotalDeliveries, $planTotalDeliveries, $startDateStr, $newEndDateStr]);
+        $insSub->execute([$customerId, $targetPlanId, $planTotalDeliveries, $planTotalDeliveries, $complementaryMeals, $startDateStr, $newEndDateStr]);
         $subscriptionId = (int)$pdo->lastInsertId();
 
         // Generate scheduled deliveries calendar

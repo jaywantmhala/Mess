@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -18,28 +19,8 @@ $customerId = (int) $payload['sub'];
 try {
     $pdo = getDBConnection();
 
-    // ── Fallback: expire overdue subscriptions & reset wallet balance to 0 ──
-    try {
-        $expUpd = $pdo->prepare("UPDATE customer_subscriptions SET status = 'EXPIRED', expiration_timestamp = NOW(), updated_at = NOW() WHERE customer_id = ? AND status = 'ACTIVE' AND end_date <= CURDATE()");
-        $expUpd->execute([$customerId]);
-
-        $actCheck = $pdo->prepare("SELECT COUNT(*) FROM customer_subscriptions WHERE customer_id = ? AND status = 'ACTIVE' AND end_date > CURDATE() AND remaining_deliveries > 0");
-        $actCheck->execute([$customerId]);
-
-        if ((int)$actCheck->fetchColumn() === 0) {
-            $wStmt = $pdo->prepare("SELECT wallet_id, balance FROM wallets WHERE customer_id = ? FOR UPDATE");
-            $wStmt->execute([$customerId]);
-            $w = $wStmt->fetch(PDO::FETCH_ASSOC);
-            if ($w && (float)$w['balance'] > 0) {
-                $prev = (float)$w['balance'];
-                $pdo->prepare("UPDATE wallets SET balance = 0.00, plan_credit_balance = 0.00 WHERE wallet_id = ?")->execute([(int)$w['wallet_id']]);
-                $pdo->prepare("INSERT INTO wallet_resets (customer_id, subscription_id, previous_balance, reset_amount, balance_after, reason) VALUES (?, NULL, ?, ?, 0.00, 'NO_ACTIVE_PLAN_EXPIRED')")->execute([$customerId, $prev, $prev]);
-                $pdo->prepare("INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after) VALUES (?, 'DEBIT', ?, 'Plan Expired - Wallet Reset to 0', 0.00)")->execute([(int)$w['wallet_id'], $prev]);
-            }
-        }
-    } catch (Exception $e) {
-        // Silently fail
-    }
+    // Safely expire past-due plans and clear ONLY unused plan credits (keep manual wallet top-ups)
+    expireOverdueSubscriptionsAndResetPlanCredit($pdo, $customerId);
 
     // Fetch wallet
     $stmt = $pdo->prepare("SELECT wallet_id, customer_id, balance, COALESCE(plan_credit_balance, 0.00) AS plan_credit_balance FROM wallets WHERE customer_id = ?");

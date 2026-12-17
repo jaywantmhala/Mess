@@ -5977,7 +5977,7 @@ class App {
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                 <div class="form-group" style="margin-bottom: 0;">
-                    <label class="form-label" style="font-size: 11px; margin-bottom: 4px;">Duration (Days)</label>
+                    <label class="form-label" style="font-size: 11px; margin-bottom: 4px;">Duration (Days) <span style="font-weight: 500; color: #0F766E;">(30 = Calendar Month)</span></label>
                     <input type="number" class="form-control plan-duration" value="${duration}" required style="padding: 8px 12px; font-size: 13px;">
                 </div>
                 <div class="form-group" style="margin-bottom: 0;">

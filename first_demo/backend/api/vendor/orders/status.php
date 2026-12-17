@@ -54,14 +54,87 @@ try {
         sendError('Forbidden. You do not manage this hotel\'s orders.', 403);
     }
 
+    if ($status === 'completed') {
+        require_once __DIR__ . '/../../../helpers/vendor_wallet_helper.php';
+        VendorWalletHelper::ensureVendorWalletSchema($pdo);
+    }
+
+    $pdo->beginTransaction();
+
+    $lockStmt = $pdo->prepare("
+        SELECT status, customer_id, subscription_id, is_subscription_order,
+               COALESCE(is_complementary_meal, 0) AS is_complementary_meal,
+               COALESCE(delivery_counted, 0) AS delivery_counted,
+               COALESCE(wallet_deducted, 0.00) AS wallet_deducted
+        FROM orders
+        WHERE order_id = ?
+        FOR UPDATE
+    ");
+    $lockStmt->execute([$orderId]);
+    $lockedOrder = $lockStmt->fetch(PDO::FETCH_ASSOC);
+    $previousStatus = $lockedOrder ? (string)$lockedOrder['status'] : '';
+
+    // Prevent reverting already completed orders back to rejected/cancelled
+    if ($previousStatus === 'completed' && in_array($status, ['rejected', 'cancelled'], true)) {
+        $pdo->rollBack();
+        sendError('Completed orders cannot be rejected or cancelled.', 422);
+    }
+
     // Update the status in DB
-    $updateStmt = $pdo->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE order_id = ?");
+    if ($status === 'completed') {
+        $updateStmt = $pdo->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE order_id = ?");
+    } else {
+        $updateStmt = $pdo->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE order_id = ?");
+    }
     $updateStmt->execute([$status, $orderId]);
+
+    // Refund customer wallet & restore subscription delivery if transitioning newly to rejected/cancelled
+    $refundedWalletAmount = 0.00;
+    if (in_array($status, ['rejected', 'cancelled'], true) && !in_array($previousStatus, ['rejected', 'cancelled'], true) && $lockedOrder) {
+        $deducted = round((float)($lockedOrder['wallet_deducted'] ?? 0.00), 2);
+        $custId = (int)$lockedOrder['customer_id'];
+
+        if ($deducted > 0 && $custId > 0) {
+            $wLock = $pdo->prepare("SELECT wallet_id, balance, COALESCE(plan_credit_balance, 0.00) AS plan_credit_balance FROM wallets WHERE customer_id = ? FOR UPDATE");
+            $wLock->execute([$custId]);
+            $wRow = $wLock->fetch(PDO::FETCH_ASSOC);
+            if ($wRow) {
+                $wId = (int)$wRow['wallet_id'];
+                // Idempotency guard so the same order refund cannot run twice
+                $refundDesc = "Refund for " . $status . " Order #" . $orderId;
+                $dupRefund = $pdo->prepare("SELECT id FROM wallet_transactions WHERE wallet_id = ? AND type = 'CREDIT' AND description LIKE ? LIMIT 1");
+                $dupRefund->execute([$wId, "%Order #" . $orderId . "%"]);
+                if (!$dupRefund->fetch()) {
+                    $newBal = round((float)$wRow['balance'] + $deducted, 2);
+                    $updW = $pdo->prepare("UPDATE wallets SET balance = ?, plan_credit_balance = plan_credit_balance + ? WHERE wallet_id = ?");
+                    $updW->execute([$newBal, ($lockedOrder['is_subscription_order'] ? $deducted : 0.00), $wId]);
+                    $insTxn = $pdo->prepare("INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after) VALUES (?, 'CREDIT', ?, ?, ?)");
+                    $insTxn->execute([$wId, $deducted, $refundDesc, $newBal]);
+                    $refundedWalletAmount = $deducted;
+                }
+            }
+        }
+
+        if (!empty($lockedOrder['is_subscription_order']) && !empty($lockedOrder['subscription_id']) && (int)$lockedOrder['delivery_counted'] === 1) {
+            $subId = (int)$lockedOrder['subscription_id'];
+            $isComp = ((int)$lockedOrder['is_complementary_meal'] === 1);
+            $pdo->prepare("
+                UPDATE customer_subscriptions
+                SET remaining_deliveries = LEAST(total_deliveries, remaining_deliveries + 1),
+                    completed_deliveries = GREATEST(0, completed_deliveries - 1),
+                    complementary_meals_remaining = CASE WHEN ? = 1 THEN 1 ELSE complementary_meals_remaining END,
+                    status = CASE WHEN status = 'COMPLETED' AND end_date >= CURDATE() THEN 'ACTIVE' ELSE status END,
+                    updated_at = NOW()
+                WHERE id = ?
+            ")->execute([$isComp ? 1 : 0, $subId]);
+            $pdo->prepare("UPDATE subscription_deliveries SET status = 'PENDING', order_id = NULL WHERE order_id = ?")->execute([$orderId]);
+            $pdo->prepare("UPDATE orders SET delivery_counted = 0 WHERE order_id = ?")->execute([$orderId]);
+        }
+    }
 
     // If order is completed, process vendor wallet crediting (area tiffin charge) & subscription delivery deduction
     $creditedAmount = 0.00;
     if ($status === 'completed') {
-        require_once __DIR__ . '/../../../helpers/vendor_wallet_helper.php';
         $creditedAmount = VendorWalletHelper::creditVendorWalletForOrder($pdo, $orderId);
 
         $orderSubStmt = $pdo->prepare("SELECT subscription_id, is_subscription_order, COALESCE(delivery_counted, 0) AS delivery_counted FROM orders WHERE order_id = ?");
@@ -77,47 +150,51 @@ try {
             $updDel->execute([$orderId]);
 
             // 2. Fetch subscription for update
-            $subDataStmt = $pdo->prepare("SELECT remaining_deliveries, completed_deliveries, total_deliveries, customer_id FROM customer_subscriptions WHERE id = ? FOR UPDATE");
-            $subDataStmt->execute([$subId]);
-            $subData = $subDataStmt->fetch(PDO::FETCH_ASSOC);
+            if ($previousStatus !== 'completed') {
+                $subDataStmt = $pdo->prepare("SELECT remaining_deliveries, completed_deliveries, total_deliveries, customer_id FROM customer_subscriptions WHERE id = ? FOR UPDATE");
+                $subDataStmt->execute([$subId]);
+                $subData = $subDataStmt->fetch(PDO::FETCH_ASSOC);
 
-            if ($subData) {
-                $rem = $alreadyCounted
-                    ? max(0, (int)$subData['remaining_deliveries'])
-                    : max(0, (int)$subData['remaining_deliveries'] - 1);
-                $comp = $alreadyCounted
-                    ? (int)$subData['completed_deliveries']
-                    : (int)$subData['completed_deliveries'] + 1;
-                
-                $newStatus = 'ACTIVE';
-                $expiryTime = null;
-                if ($rem === 0) {
-                    $newStatus = 'COMPLETED';
-                    $expiryTime = date('Y-m-d H:i:s');
-                }
-
-                $updSub = $pdo->prepare("
-                    UPDATE customer_subscriptions 
-                    SET remaining_deliveries = ?, 
-                        completed_deliveries = ?, 
-                        status = ?, 
-                        expiration_timestamp = ?,
-                        updated_at = NOW() 
-                    WHERE id = ?
-                ");
-                $updSub->execute([$rem, $comp, $newStatus, $expiryTime, $subId]);
-
-                if ($rem === 0) {
-                    // Cancel any remaining PENDING deliveries
-                    $cancelDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'CANCELLED' WHERE subscription_id = ? AND status = 'PENDING'");
-                    $cancelDel->execute([$subId]);
+                if ($subData) {
+                    $rem = $alreadyCounted
+                        ? max(0, (int)$subData['remaining_deliveries'])
+                        : max(0, (int)$subData['remaining_deliveries'] - 1);
+                    $comp = $alreadyCounted
+                        ? (int)$subData['completed_deliveries']
+                        : (int)$subData['completed_deliveries'] + 1;
                     
-                    // Send FCM notification
-                    FcmHelper::sendToCustomer((int)$subData['customer_id'], "🍽️ Subscription Completed", "You have received all meals in your subscription. Renew now to get more meals!");
+                    $newStatus = 'ACTIVE';
+                    $expiryTime = null;
+                    if ($rem === 0) {
+                        $newStatus = 'COMPLETED';
+                        $expiryTime = date('Y-m-d H:i:s');
+                    }
+
+                    $updSub = $pdo->prepare("
+                        UPDATE customer_subscriptions 
+                        SET remaining_deliveries = ?, 
+                            completed_deliveries = ?, 
+                            status = ?, 
+                            expiration_timestamp = ?,
+                            updated_at = NOW() 
+                        WHERE id = ?
+                    ");
+                    $updSub->execute([$rem, $comp, $newStatus, $expiryTime, $subId]);
+
+                    if ($rem === 0) {
+                        // Cancel any remaining PENDING deliveries
+                        $cancelDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'CANCELLED' WHERE subscription_id = ? AND status = 'PENDING'");
+                        $cancelDel->execute([$subId]);
+                        
+                        // Send FCM notification
+                        FcmHelper::sendToCustomer((int)$subData['customer_id'], "🍽️ Subscription Completed", "You have received all meals in your subscription. Renew now to get more meals!");
+                    }
                 }
             }
         }
     }
+
+    $pdo->commit();
 
     $customerId = (int)$order['customer_id'];
     $hotelId = (int)$order['hotel_id'];
@@ -134,21 +211,19 @@ try {
         AblyHelper::publishOrderUpdate($orderId, $statusData);
         AblyHelper::publish('ORDER_STATUS_UPDATED', $statusData, AblyHelper::getVendorChannel($vendorId));
 
-        if ($status === 'completed') {
-            $actualCredit = ($creditedAmount > 0) ? $creditedAmount : 50.00;
-
+        if ($status === 'completed' && $creditedAmount > 0) {
             AblyHelper::publish('VENDOR_WALLET_UPDATED', [
                 'order_id'      => $orderId,
                 'vendor_id'     => $vendorId,
                 'hotel_id'      => $hotelId,
-                'credit_amount' => $actualCredit,
+                'credit_amount' => (float)$creditedAmount,
                 'status'        => 'completed'
             ], AblyHelper::getVendorChannel($vendorId));
 
             AblyHelper::publish('VENDOR_WALLET_UPDATED', [
                 'order_id'      => $orderId,
                 'vendor_id'     => $vendorId,
-                'credit_amount' => $actualCredit,
+                'credit_amount' => (float)$creditedAmount,
                 'status'        => 'completed'
             ]);
         }
@@ -180,10 +255,13 @@ try {
     }
 
     sendSuccess('Order status updated successfully.', [
-        'order_id' => $orderId,
-        'status'   => $status
+        'order_id'               => $orderId,
+        'status'                 => $status,
+        'credited_amount'        => (float)$creditedAmount,
+        'refunded_wallet_amount' => (float)$refundedWalletAmount,
     ]);
 
 } catch (Throwable $e) {
+    if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     sendError('Database or system error: ' . $e->getMessage(), 500);
 }

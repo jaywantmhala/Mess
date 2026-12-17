@@ -19,6 +19,11 @@ class SubscriptionPlan {
   final int complementaryMeals;
   final bool isEligible;
   final String? ineligibleReason;
+  final int baseDuration;
+  final int validityDays;
+  final bool isCalendarMonthly;
+  final String? calendarMonthLabel;
+  final bool? serverIsShortTrialPlan;
   /// Distance in km from the customer's address to this plan's sub-area.
   /// Null means distance is unknown (e.g. fallback plans with no GPS data).
   final double? distanceKm;
@@ -28,15 +33,25 @@ class SubscriptionPlan {
       totalDeliveries == 15 ||
       RegExp(r'\b15\s*-?\s*day', caseSensitive: false).hasMatch(planName);
   bool get isShortTrialPlan {
+    if (serverIsShortTrialPlan != null) return serverIsShortTrialPlan!;
+    if (isCalendarMonthly || baseDuration == 30) return false;
+    final effectiveBase = baseDuration > 0 ? baseDuration : duration;
+    if (effectiveBase > 0) {
+      return effectiveBase < 30;
+    }
     if (totalDeliveries > 0 && totalDeliveries < 30) {
       return true;
     }
-    if (duration > 0) {
-      return duration < 30;
-    }
-    return RegExp(r'\b(2|7|15)\s*-?\s*day', caseSensitive: false).hasMatch(planName);
+    return RegExp(r'\b(2|3|5|7|10|14|15)\s*-?\s*day', caseSensitive: false).hasMatch(planName);
   }
-  int get effectiveValidityDays => isShortTrialPlan ? 15 : duration;
+  int get effectiveValidityDays {
+    if (validityDays > 0) return validityDays;
+    if (duration == 30) {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month + 1, 0).day;
+    }
+    return duration;
+  }
 
   const SubscriptionPlan({
     required this.id,
@@ -58,17 +73,25 @@ class SubscriptionPlan {
     this.complementaryMeals = 1,
     this.isEligible = true,
     this.ineligibleReason,
+    this.baseDuration = 0,
+    this.validityDays = 0,
+    this.isCalendarMonthly = false,
+    this.calendarMonthLabel,
+    this.serverIsShortTrialPlan,
     this.distanceKm,
   });
 
   factory SubscriptionPlan.fromJson(Map<String, dynamic> json) {
+    final parsedDuration = int.tryParse(json['duration'].toString()) ?? 0;
+    final parsedBaseDuration = int.tryParse((json['base_duration'] ?? parsedDuration).toString()) ?? parsedDuration;
+    final parsedValidityDays = int.tryParse((json['validity_days'] ?? parsedDuration).toString()) ?? parsedDuration;
     return SubscriptionPlan(
       id: int.tryParse(json['id'].toString()) ?? 0,
       subAreaId: int.tryParse(json['sub_area_id'].toString()) ?? 0,
       planName: json['plan_name'] as String? ?? '',
       description: json['description'] as String?,
       price: double.tryParse(json['price'].toString()) ?? 0.0,
-      duration: int.tryParse(json['duration'].toString()) ?? 0,
+      duration: parsedDuration,
       totalDeliveries: int.tryParse(json['total_deliveries'].toString()) ?? 0,
       mealsPerDay: int.tryParse(json['meals_per_day'].toString()) ?? 1,
       mealType: json['meal_type'] as String? ?? 'VEG',
@@ -84,6 +107,13 @@ class SubscriptionPlan {
           ? true
           : (json['is_eligible'] == true || json['is_eligible'] == 1 || json['is_eligible'] == '1'),
       ineligibleReason: json['ineligible_reason'] as String?,
+      baseDuration: parsedBaseDuration,
+      validityDays: parsedValidityDays,
+      isCalendarMonthly: json['is_calendar_monthly'] == true || json['is_calendar_monthly'] == 1 || parsedBaseDuration == 30,
+      calendarMonthLabel: json['calendar_month_label'] as String?,
+      serverIsShortTrialPlan: json['is_short_trial_plan'] == null
+          ? null
+          : (json['is_short_trial_plan'] == true || json['is_short_trial_plan'] == 1),
       distanceKm: json['distance_km'] != null ? double.tryParse(json['distance_km'].toString()) : null,
     );
   }

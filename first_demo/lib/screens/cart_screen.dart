@@ -31,6 +31,16 @@ class _CartScreenState extends State<CartScreen> {
   bool _isPlacingOrder = false;
   String _deliveryAddress = 'Fetching address...';
   String _selectedPaymentMethod = 'COD';
+  bool _userSelectedPaymentManually = false;
+
+  void _syncDefaultPaymentMethod() {
+    if (_userSelectedPaymentManually) return;
+    final canUseWallet = _hasActiveSubscription == true &&
+        (_cart.isComplementaryMeal || _walletBalance >= _effectiveTiffinCharge);
+    if (canUseWallet) {
+      _selectedPaymentMethod = 'WALLET';
+    }
+  }
 
   double get _effectiveTiffinCharge => _cart.isComplementaryMeal
       ? 0.0
@@ -62,6 +72,7 @@ class _CartScreenState extends State<CartScreen> {
       if (mounted) {
         setState(() {
           _hasActiveSubscription = hasSub;
+          _syncDefaultPaymentMethod();
         });
       }
     } catch (e) {
@@ -287,6 +298,7 @@ class _CartScreenState extends State<CartScreen> {
       if (mounted) {
         setState(() {
           _walletBalance = w.balance;
+          _syncDefaultPaymentMethod();
         });
       }
     } catch (_) {
@@ -314,6 +326,7 @@ class _CartScreenState extends State<CartScreen> {
         setState(() {
           _cart = cart;
           _isLoading = false;
+          _syncDefaultPaymentMethod();
         });
       }
     } catch (_) {
@@ -434,9 +447,13 @@ class _CartScreenState extends State<CartScreen> {
         deliveryAddress: _deliveryAddress,
       );
       if (mounted) {
-        setState(() => _isPlacingOrder = false);
+        setState(() {
+          _isPlacingOrder = false;
+          _walletBalance = result.newWalletBalance;
+        });
         WalletService.instance.balanceNotifier.value = result.newWalletBalance;
         WalletService.instance.transactionNotifier.value++;
+        WalletService.instance.getBalance().then<void>((_) {}, onError: (_) {});
 
         final orderItem = OrderHistoryItem(
           orderId: result.orderId,
@@ -1695,6 +1712,7 @@ class _CartScreenState extends State<CartScreen> {
           InkWell(
             onTap: () {
               setState(() {
+                _userSelectedPaymentManually = true;
                 _selectedPaymentMethod = 'COD';
               });
             },
@@ -1800,6 +1818,7 @@ class _CartScreenState extends State<CartScreen> {
           InkWell(
             onTap: () {
               setState(() {
+                _userSelectedPaymentManually = true;
                 _selectedPaymentMethod = 'WALLET';
               });
             },
@@ -1997,6 +2016,7 @@ class _CartScreenState extends State<CartScreen> {
                         child: OutlinedButton(
                           onPressed: () {
                             setState(() {
+                              _userSelectedPaymentManually = true;
                               _selectedPaymentMethod = 'COD';
                             });
                           },

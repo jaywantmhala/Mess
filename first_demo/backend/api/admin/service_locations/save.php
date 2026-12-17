@@ -309,6 +309,44 @@ try {
                 ':id'            => $pId,
                 ':sl_id2'        => $serviceLocationId,
             ]);
+            // Keep linked legacy subscription_plans duration/deliveries in sync if legacy_plan_id exists
+            $legIdStmt = $pdo->prepare("SELECT legacy_plan_id FROM plans WHERE id = ? LIMIT 1");
+            $legIdStmt->execute([$pId]);
+            $legId = (int)$legIdStmt->fetchColumn();
+            if ($legId > 0) {
+                $updLeg = $pdo->prepare("
+                    UPDATE subscription_plans SET
+                        plan_name = :name,
+                        description = :desc,
+                        price = :price,
+                        duration = :dur,
+                        total_deliveries = :del,
+                        meals_per_day = :meals,
+                        meal_type = :type,
+                        delivery_time_slot = :slot,
+                        discount = :disc,
+                        delivery_charge = :charge,
+                        tiffin_charge = :tiffin_charge,
+                        is_active = :is_active,
+                        updated_at = NOW()
+                    WHERE id = :leg_id
+                ");
+                $updLeg->execute([
+                    ':name'          => $pName,
+                    ':desc'          => $pDesc,
+                    ':price'         => $pPrice,
+                    ':dur'           => $pDur,
+                    ':del'           => $pDel,
+                    ':meals'         => $pMeals,
+                    ':type'          => $pType,
+                    ':slot'          => $pSlot,
+                    ':disc'          => $pDisc,
+                    ':charge'        => $pCharge,
+                    ':tiffin_charge' => $pTiffin,
+                    ':is_active'     => ($pStatus === 'active') ? 1 : 0,
+                    ':leg_id'        => $legId,
+                ]);
+            }
             $keepPlanIds[] = $pId;
         } else {
             $insP = $pdo->prepare("

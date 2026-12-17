@@ -37,35 +37,19 @@ try {
     $pdo = getDBConnection();
     ensureComplementaryMealSchema($pdo);
 
-    // ── Fallback: expire overdue subscriptions & reset wallet balance to 0 ──
-    try {
-        $expUpd = $pdo->prepare("UPDATE customer_subscriptions SET status = 'EXPIRED', expiration_timestamp = NOW(), updated_at = NOW() WHERE customer_id = ? AND status = 'ACTIVE' AND end_date <= CURDATE()");
-        $expUpd->execute([$customerId]);
-
-        $actCheck = $pdo->prepare("SELECT COUNT(*) FROM customer_subscriptions WHERE customer_id = ? AND status = 'ACTIVE' AND end_date > CURDATE() AND remaining_deliveries > 0");
-        $actCheck->execute([$customerId]);
-
-        if ((int)$actCheck->fetchColumn() === 0) {
-            $wStmt = $pdo->prepare("SELECT wallet_id, balance FROM wallets WHERE customer_id = ? FOR UPDATE");
-            $wStmt->execute([$customerId]);
-            $w = $wStmt->fetch(PDO::FETCH_ASSOC);
-            if ($w && (float)$w['balance'] > 0) {
-                $prev = (float)$w['balance'];
-                $pdo->prepare("UPDATE wallets SET balance = 0.00, plan_credit_balance = 0.00 WHERE wallet_id = ?")->execute([(int)$w['wallet_id']]);
-                $pdo->prepare("INSERT INTO wallet_resets (customer_id, subscription_id, previous_balance, reset_amount, balance_after, reason) VALUES (?, NULL, ?, ?, 0.00, 'NO_ACTIVE_PLAN_EXPIRED')")->execute([$customerId, $prev, $prev]);
-                $pdo->prepare("INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after) VALUES (?, 'DEBIT', ?, 'Plan Expired - Wallet Reset to 0', 0.00)")->execute([(int)$w['wallet_id'], $prev]);
-            }
-        }
-    } catch (Exception $e) {
-        // Silently continue
-    }
+    // Safely expire past-due plans and clear ONLY unused plan credits
+    expireOverdueSubscriptionsAndResetPlanCredit($pdo, $customerId);
 
     // 1. Fetch ACTIVE subscription (must be active, not expired, have remaining deliveries)
     $subSql = "
         SELECT cs.*, 
                COALESCE(p.plan_name, sp.plan_name, 'Active Subscription') AS plan_name,
                COALESCE(p.price, sp.price, 0.00) AS price,
-               COALESCE(p.duration, sp.duration, cs.total_deliveries) AS duration,
+               CASE
+                   WHEN cs.end_date IS NOT NULL AND cs.start_date IS NOT NULL AND DATEDIFF(cs.end_date, cs.start_date) > 0
+                   THEN DATEDIFF(cs.end_date, cs.start_date)
+                   ELSE COALESCE(p.duration, sp.duration, cs.total_deliveries)
+               END AS duration,
                COALESCE(p.total_deliveries, sp.total_deliveries, cs.total_deliveries) AS plan_total_deliveries, 
                COALESCE(p.meals_per_day, sp.meals_per_day, 1) AS meals_per_day,
                COALESCE(p.meal_type, sp.meal_type, 'VEG') AS meal_type,

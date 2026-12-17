@@ -181,7 +181,7 @@ try {
     if ($plan) {
         $validPlanId     = (int)$plan['id'];
         $duration        = getEffectivePlanValidityDays($plan);
-        $totalDeliveries = (int)$plan['total_deliveries'];
+        $totalDeliveries = resolveEffectivePlanBaseDeliveries($plan);
         $planName        = $plan['plan_name'];
         $planPrice       = (float)$plan['price'];
 
@@ -220,9 +220,9 @@ try {
     // Calculate new wallet balance
     $newBalance = round($balance + $planPrice, 2);
 
-    // Update wallet balance in database
-    $updW = $pdo->prepare("UPDATE wallets SET balance = ? WHERE wallet_id = ?");
-    $updW->execute([$newBalance, $walletId]);
+    // Update wallet balance and plan credit balance in database
+    $updW = $pdo->prepare("UPDATE wallets SET balance = ?, plan_credit_balance = COALESCE(plan_credit_balance, 0) + ? WHERE wallet_id = ?");
+    $updW->execute([$newBalance, $planPrice, $walletId]);
 
     // Record wallet credit transaction
     $txnDesc = "PayU Subscription Payment: " . $planName . " (Txn ID: " . $txnid . ")";

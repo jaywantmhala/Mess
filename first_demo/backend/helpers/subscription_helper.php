@@ -53,12 +53,10 @@ if (!function_exists('ensureComplementaryMealSchema')) {
 if (!function_exists('isExcludedSubscriptionPlan')) {
     /**
      * Returns true if a plan is the discontinued 15-day/15-meal plan.
-     * Note: 2-day and 7-day plans carry 15-day validity (`duration = 15`),
-     * so exclusion matches on 15 total deliveries or "15 Day(s)" plan name.
      */
     function isExcludedSubscriptionPlan(array $plan): bool
     {
-        $totalDeliveries = (int)($plan['total_deliveries'] ?? 0);
+        $totalDeliveries = (int)($plan['base_total_deliveries'] ?? $plan['total_deliveries'] ?? 0);
         if ($totalDeliveries === 15) {
             return true;
         }
@@ -77,37 +75,92 @@ if (!function_exists('getEffectivePlanTotalDeliveries')) {
     }
 }
 
+if (!function_exists('getCalendarMonthDays')) {
+    /**
+     * Returns the exact calendar days (28, 29, 30, or 31) in the month of $referenceDate (default: today).
+     */
+    function getCalendarMonthDays(?string $referenceDate = null): int
+    {
+        $ts = ($referenceDate !== null && $referenceDate !== '')
+            ? strtotime($referenceDate)
+            : time();
+        if ($ts === false) {
+            $ts = time();
+        }
+        return (int)date('t', $ts);
+    }
+}
+
+if (!function_exists('isCalendarMonthlyPlan')) {
+    /**
+     * Returns true if a plan has admin-configured base duration of 30 days (1 calendar month).
+     */
+    function isCalendarMonthlyPlan(array $plan): bool
+    {
+        $baseDuration = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
+        return $baseDuration === 30;
+    }
+}
+
 if (!function_exists('isShortTrialPlan')) {
     /**
-     * Returns true if a plan is a short-term plan (< 30 days, e.g. 2 Days or 7 Days).
+     * Returns true if a plan is a short-term plan (< 30 days, e.g. 2, 3, or 7 Days).
+     * Calendar-monthly plans (base_duration = 30) are never classified as short trial plans,
+     * even in 28/29-day February months.
      */
     function isShortTrialPlan(array $plan): bool
     {
-        $totalDeliveries = (int)($plan['total_deliveries'] ?? 0);
-        if ($totalDeliveries > 0 && $totalDeliveries < 30) {
-            return true;
+        if (isCalendarMonthlyPlan($plan)) {
+            return false;
         }
-        $duration = (int)($plan['duration'] ?? 0);
+        $duration = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
         if ($duration > 0) {
             return $duration < 30;
         }
+        $totalDeliveries = (int)($plan['base_total_deliveries'] ?? $plan['total_deliveries'] ?? 0);
+        if ($totalDeliveries > 0 && $totalDeliveries < 30) {
+            return true;
+        }
         $name = (string)($plan['plan_name'] ?? '');
-        return preg_match('/\b(2|7|15)\s*-?\s*day/i', $name) === 1;
+        return preg_match('/\b(2|3|5|7|10|14|15)\s*-?\s*day/i', $name) === 1;
     }
 }
 
 if (!function_exists('getEffectivePlanValidityDays')) {
     /**
-     * Returns effective validity days for a plan.
-     * Both 2-day and 7-day plans carry 15-day validity.
+     * Returns effective validity days for a plan:
+     * - 30-day plans connect to the purchase/reference calendar month (28/29 in Feb, 30, or 31 in Jan/Mar/etc.).
+     * - Short-term plans (2, 3, 7 days, etc.) and custom plans use their exact admin-configured duration.
      */
-    function getEffectivePlanValidityDays(array $plan): int
+    function getEffectivePlanValidityDays(array $plan, ?string $referenceDate = null): int
     {
-        $duration = (int)($plan['duration'] ?? 0);
-        if (isShortTrialPlan($plan) && !isExcludedSubscriptionPlan($plan)) {
-            return 15;
+        $duration = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
+        if ($duration === 30) {
+            return getCalendarMonthDays($referenceDate);
         }
-        return $duration > 0 ? $duration : 30;
+        return $duration > 0 ? $duration : getCalendarMonthDays($referenceDate);
+    }
+}
+
+if (!function_exists('resolveEffectivePlanBaseDeliveries')) {
+    /**
+     * Resolves base paid deliveries (before +1 complementary meal) for a plan.
+     * When a 30-day calendar-monthly plan has daily-matched deliveries (30, 60, etc.),
+     * scales deliveries to match the calendar month's day count (e.g., 28 in Feb, 31 in Mar).
+     */
+    function resolveEffectivePlanBaseDeliveries(array $plan, ?string $referenceDate = null): int
+    {
+        $baseDuration  = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
+        $rawDeliveries = (int)($plan['base_total_deliveries'] ?? $plan['total_deliveries'] ?? 0);
+        $deliveries    = max(1, $rawDeliveries > 0 ? $rawDeliveries : ($baseDuration > 0 ? $baseDuration : 30));
+
+        if ($baseDuration === 30 && ($deliveries % 30 === 0)) {
+            $calendarDays    = getCalendarMonthDays($referenceDate);
+            $mealsMultiplier = max(1, (int)($deliveries / 30));
+            return $calendarDays * $mealsMultiplier;
+        }
+
+        return $deliveries;
     }
 }
 
@@ -140,7 +193,8 @@ if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
             $stmt = $pdo->prepare("
                 SELECT cs.id, cs.plan_id, cs.start_date, cs.end_date, cs.created_at,
                        COALESCE(p.plan_name, sp.plan_name, '') AS plan_name,
-                       COALESCE(NULLIF(p.duration, 0), NULLIF(sp.duration, 0), DATEDIFF(cs.end_date, cs.start_date)) AS resolved_duration
+                       COALESCE(NULLIF(p.duration, 0), NULLIF(sp.duration, 0), 0) AS plan_duration,
+                       DATEDIFF(cs.end_date, cs.start_date) AS span_days
                 FROM customer_subscriptions cs
                 LEFT JOIN plans p ON cs.plan_id = p.id
                 LEFT JOIN subscription_plans sp ON cs.plan_id = sp.id
@@ -153,10 +207,13 @@ if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($rows as $row) {
-                $dur = (int)($row['resolved_duration'] ?? 0);
+                $planDur = (int)($row['plan_duration'] ?? 0);
+                $spanDays = (int)($row['span_days'] ?? 0);
+                $dur = $planDur > 0 ? $planDur : $spanDays;
                 $name = trim((string)($row['plan_name'] ?? ''));
-                $isShort = ($dur > 0 && $dur < 30)
-                    || ($dur <= 0 && preg_match('/\b(2|7|15)\s*-?\s*day/i', $name) === 1);
+                $isShort = ($planDur > 0)
+                    ? ($planDur < 30)
+                    : (($spanDays > 0 && $spanDays < 28) || ($spanDays <= 0 && preg_match('/\b(2|3|5|7|10|14|15)\s*-?\s*day/i', $name) === 1));
 
                 if ($isShort) {
                     $label = $name !== '' ? $name : ($dur > 0 ? "{$dur} Days Plan" : '2/7 Days Plan');
@@ -171,7 +228,7 @@ if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
                         'used_short_plan_duration'   => $dur > 0 ? $dur : null,
                         'used_short_plan_date'       => $usedDate,
                         'eligible_from_next_month'   => $nextMonthStart,
-                        'restriction_message'        => "You have already taken a short-term plan ({$label}) this month. You can only take one 2 Days / 7 Days plan per calendar month — please choose a 30 Days (1 Month) plan to continue this month (short plans unlock again on {$nextMonthLabel}).",
+                        'restriction_message'        => "You have already taken a short-term plan ({$label}) this month. You can only take one short-term plan per calendar month — please choose a Monthly (1 Calendar Month) plan to continue this month (short plans unlock again on {$nextMonthLabel}).",
                     ];
                 }
             }
@@ -186,7 +243,7 @@ if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
 if (!function_exists('assertPlanPurchaseEligible')) {
     /**
      * Throws 422 Exception if plan is discontinued or blocked by the monthly
-     * 2-day / 7-day plan limit.
+     * short-term plan limit.
      */
     function assertPlanPurchaseEligible(PDO $pdo, int $customerId, array $plan): void
     {
@@ -199,7 +256,7 @@ if (!function_exists('assertPlanPurchaseEligible')) {
             if (!empty($status['monthly_only_required'])) {
                 throw new Exception(
                     $status['restriction_message']
-                        ?: "You can only take one 2 Days / 7 Days plan per month. Please choose a 30 Days (1 Month) plan.",
+                        ?: "You can only take one short-term plan per month. Please choose a Monthly (1 Calendar Month) plan.",
                     422
                 );
             }
@@ -209,32 +266,45 @@ if (!function_exists('assertPlanPurchaseEligible')) {
 
 if (!function_exists('enrichPlansWithComplementaryMetadata')) {
     /**
-     * Filters out discontinued 15-day plans and annotates remaining plans with
-     * complementary meal metadata and monthly short-plan eligibility.
+     * Filters out discontinued 15-day plans, connects 30-day plans to the current calendar
+     * month length (28/29/30/31 days), preserves exact admin-configured durations for short
+     * plans, and annotates complementary meal & eligibility metadata.
      */
     function enrichPlansWithComplementaryMetadata(array $plans, ?array $monthlyStatus = null): array
     {
         $monthlyOnlyRequired = !empty($monthlyStatus['monthly_only_required']);
+        $calendarDays = getCalendarMonthDays();
+        $calendarMonthLabel = date('F');
         $filtered = [];
+
         foreach ($plans as $plan) {
             if (isExcludedSubscriptionPlan($plan)) {
                 continue;
             }
-            $baseDeliveries = (int)($plan['total_deliveries'] ?? 0);
-            $effectiveValidity = getEffectivePlanValidityDays($plan);
-            $isShort = isShortTrialPlan($plan);
-            $isEligible = !($monthlyOnlyRequired && $isShort);
 
-            $plan['duration'] = $effectiveValidity;
-            $plan['validity_days'] = $effectiveValidity;
-            $plan['complementary_meals'] = 1;
-            $plan['base_total_deliveries'] = $baseDeliveries;
+            $rawDuration       = (int)($plan['duration'] ?? 0);
+            $effectiveValidity = getEffectivePlanValidityDays($plan);
+            $baseDeliveries    = resolveEffectivePlanBaseDeliveries($plan);
+            $isCalendarMonthly = isCalendarMonthlyPlan($plan);
+            $isShort           = isShortTrialPlan($plan);
+            $isEligible        = !($monthlyOnlyRequired && $isShort);
+
+            $plan['base_duration']              = $rawDuration > 0 ? $rawDuration : $effectiveValidity;
+            $plan['duration']                   = $effectiveValidity;
+            $plan['validity_days']              = $effectiveValidity;
+            $plan['is_calendar_monthly']        = $isCalendarMonthly;
+            $plan['calendar_month_days']        = $calendarDays;
+            $plan['calendar_month_label']       = $calendarMonthLabel;
+            $plan['is_short_trial_plan']        = $isShort;
+            $plan['complementary_meals']        = 1;
+            $plan['base_total_deliveries']      = $baseDeliveries;
+            $plan['total_deliveries']           = $baseDeliveries;
             $plan['effective_total_deliveries'] = getEffectivePlanTotalDeliveries($baseDeliveries);
-            $plan['complementary_meal_note'] = '1 Meal Complementary (served FREE as your last meal from your previous order\'s vendor)';
-            $plan['is_eligible'] = $isEligible;
-            $plan['ineligible_reason'] = $isEligible
+            $plan['complementary_meal_note']    = '1 Meal Complementary (served FREE as your last meal from your previous order\'s vendor)';
+            $plan['is_eligible']                = $isEligible;
+            $plan['ineligible_reason']          = $isEligible
                 ? null
-                : 'Already used 2/7 Days plan this month — 30 Days plan required.';
+                : 'Already used short-term plan this month — Monthly plan required.';
             $filtered[] = $plan;
         }
         return $filtered;
@@ -397,5 +467,94 @@ if (!function_exists('validateComplementaryVendorAccess')) {
             'hotel'   => $hotel,
             'message' => '',
         ];
+    }
+}
+
+if (!function_exists('expireOverdueSubscriptionsAndResetPlanCredit')) {
+    /**
+     * Atomically expires subscriptions whose end_date < CURDATE() and resets ONLY
+     * unused plan credits (never wiping customer's own manual wallet recharges unless
+     * a legacy plan without tracked plan_credit_balance just expired).
+     */
+    function expireOverdueSubscriptionsAndResetPlanCredit(PDO $pdo, int $customerId): void
+    {
+        if ($customerId <= 0) {
+            return;
+        }
+
+        $startedTx = false;
+        try {
+            if (!$pdo->inTransaction()) {
+                $pdo->beginTransaction();
+                $startedTx = true;
+            }
+
+            // 1. Mark strictly past-due subscriptions as EXPIRED (today's end_date remains valid)
+            $expUpd = $pdo->prepare("
+                UPDATE customer_subscriptions
+                SET status = 'EXPIRED', expiration_timestamp = NOW(), updated_at = NOW()
+                WHERE customer_id = ? AND status = 'ACTIVE' AND end_date < CURDATE()
+            ");
+            $expUpd->execute([$customerId]);
+            $newlyExpiredCount = $expUpd->rowCount();
+
+            // 2. Check if any active unexpired subscription remains
+            $actCheck = $pdo->prepare("
+                SELECT COUNT(*) FROM customer_subscriptions
+                WHERE customer_id = ? AND status = 'ACTIVE' AND end_date >= CURDATE() AND remaining_deliveries > 0
+            ");
+            $actCheck->execute([$customerId]);
+
+            if ((int)$actCheck->fetchColumn() === 0) {
+                $wStmt = $pdo->prepare("
+                    SELECT wallet_id, balance, COALESCE(plan_credit_balance, 0.00) AS plan_credit_balance
+                    FROM wallets
+                    WHERE customer_id = ?
+                    FOR UPDATE
+                ");
+                $wStmt->execute([$customerId]);
+                $w = $wStmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($w && (float)$w['balance'] > 0) {
+                    $balance = (float)$w['balance'];
+                    $planCredit = (float)$w['plan_credit_balance'];
+
+                    $resetAmount = 0.00;
+                    if ($planCredit > 0) {
+                        $resetAmount = min($balance, $planCredit);
+                    } elseif ($newlyExpiredCount > 0) {
+                        $resetAmount = $balance;
+                    }
+
+                    if ($resetAmount > 0) {
+                        $newBalance = max(0.00, round($balance - $resetAmount, 2));
+                        $newPlanCredit = max(0.00, round($planCredit - $resetAmount, 2));
+                        $walletId = (int)$w['wallet_id'];
+
+                        $pdo->prepare("UPDATE wallets SET balance = ?, plan_credit_balance = ? WHERE wallet_id = ?")
+                            ->execute([$newBalance, $newPlanCredit, $walletId]);
+
+                        $pdo->prepare("
+                            INSERT INTO wallet_resets (customer_id, subscription_id, previous_balance, reset_amount, balance_after, reason)
+                            VALUES (?, NULL, ?, ?, ?, 'NO_ACTIVE_PLAN_EXPIRED')
+                        ")->execute([$customerId, $balance, $resetAmount, $newBalance]);
+
+                        $pdo->prepare("
+                            INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after)
+                            VALUES (?, 'DEBIT', ?, 'Plan Expired - Plan Credit Reset', ?)
+                        ")->execute([$walletId, $resetAmount, $newBalance]);
+                    }
+                }
+            }
+
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log("expireOverdueSubscriptionsAndResetPlanCredit warning: " . $e->getMessage());
+        }
     }
 }

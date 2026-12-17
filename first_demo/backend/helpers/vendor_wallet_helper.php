@@ -219,17 +219,77 @@ class VendorWalletHelper {
     }
     
     /**
+     * Ensures vendor_wallets and vendor_wallet_transactions tables/columns exist.
+     * Call OUTSIDE active transactions to avoid MySQL implicit DDL commits.
+     */
+    public static function ensureVendorWalletSchema(PDO $pdo): void {
+        static $checked = false;
+        if ($checked || $pdo->inTransaction()) {
+            return;
+        }
+        $checked = true;
+        try {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `vendor_wallets` (
+                    `id`         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    `vendor_id`  INT UNSIGNED NOT NULL UNIQUE,
+                    `balance`    DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `vendor_wallet_transactions` (
+                    `id`            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    `vendor_id`     INT UNSIGNED NOT NULL,
+                    `order_id`      INT UNSIGNED DEFAULT NULL,
+                    `type`          VARCHAR(20) NOT NULL,
+                    `amount`        DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                    `balance_after` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                    `description`   VARCHAR(255) DEFAULT NULL,
+                    `created_at`    DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    KEY `idx_vwt_vendor` (`vendor_id`),
+                    KEY `idx_vwt_order` (`order_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+        } catch (Throwable $e) {
+            error_log("ensureVendorWalletSchema warning: " . $e->getMessage());
+        }
+    }
+
+    /**
      * Credits the dynamic Area Tiffin Charge to vendor wallet for a completed order.
-     * Prevents duplicate crediting for the same order.
+     * Prevents duplicate crediting for the same order using an atomic transaction & FOR UPDATE lock.
      * Returns the credited float amount on success, or 0.00 on failure.
      */
     public static function creditVendorWalletForOrder($pdo, int $orderId, ?float $amount = null): float {
         if ($orderId <= 0) return 0.00;
 
+        self::ensureVendorWalletSchema($pdo);
+        $startedTx = false;
+
         try {
+            if (!$pdo->inTransaction()) {
+                $pdo->beginTransaction();
+                $startedTx = true;
+            }
+
+            // Safely detect whether orders.area_tiffin_charge exists (some DBs only have tiffin_charge)
+            static $hasAreaTiffinCol = null;
+            if ($hasAreaTiffinCol === null) {
+                try {
+                    $colChk = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'area_tiffin_charge'");
+                    $hasAreaTiffinCol = ($colChk && $colChk->fetch() !== false);
+                } catch (Throwable $colErr) {
+                    $hasAreaTiffinCol = false;
+                }
+            }
+
             // 1. Get vendor_id and order's tiffin_charge from order -> hotel -> vendor
+            $selectAreaCol = $hasAreaTiffinCol ? "COALESCE(o.area_tiffin_charge, 0.00)" : "0.00";
             $stmt = $pdo->prepare("
-                SELECT o.order_id, o.hotel_id, o.tiffin_charge, o.area_tiffin_charge, h.vendor_id 
+                SELECT o.order_id, o.hotel_id, COALESCE(o.tiffin_charge, 0.00) AS tiffin_charge,
+                       {$selectAreaCol} AS area_tiffin_charge, h.vendor_id 
                 FROM orders o 
                 JOIN hotels h ON o.hotel_id = h.id 
                 WHERE o.order_id = ? 
@@ -237,34 +297,23 @@ class VendorWalletHelper {
             ");
             $stmt->execute([$orderId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (!$row || empty($row['vendor_id'])) return 0.00;
+            if (!$row || empty($row['vendor_id'])) {
+                if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
+                return 0.00;
+            }
 
             $vendorId = (int)$row['vendor_id'];
             $hotelId  = (int)$row['hotel_id'];
 
-            // 2. Resolve dynamic amount if not explicitly passed or if default 50.00 passed
-            if ($amount === null || $amount <= 0) {
+            // 2. Resolve dynamic amount if not explicitly passed or if legacy default 50.00 passed
+            if ($amount === null || $amount <= 0 || $amount == 50.00) {
                 if (!empty($row['tiffin_charge']) && (float)$row['tiffin_charge'] > 0) {
                     $amount = (float)$row['tiffin_charge'];
                 } elseif (!empty($row['area_tiffin_charge']) && (float)$row['area_tiffin_charge'] > 0) {
                     $amount = (float)$row['area_tiffin_charge'];
                 } else {
                     $resolved = self::resolveVendorAreaTiffinCharge($pdo, $vendorId, $hotelId);
-                    $amount = (float)$resolved['tiffin_charge'];
-                }
-            } else {
-                // If caller passed 50.00 as legacy default, check if order has a specific area tiffin charge
-                if ($amount == 50.00) {
-                    if (!empty($row['tiffin_charge']) && (float)$row['tiffin_charge'] > 0) {
-                        $amount = (float)$row['tiffin_charge'];
-                    } elseif (!empty($row['area_tiffin_charge']) && (float)$row['area_tiffin_charge'] > 0) {
-                        $amount = (float)$row['area_tiffin_charge'];
-                    } else {
-                        $resolved = self::resolveVendorAreaTiffinCharge($pdo, $vendorId, $hotelId);
-                        if (!empty($resolved['tiffin_charge']) && (float)$resolved['tiffin_charge'] > 0) {
-                            $amount = (float)$resolved['tiffin_charge'];
-                        }
-                    }
+                    $amount = (float)($resolved['tiffin_charge'] ?? 0);
                 }
             }
 
@@ -272,20 +321,7 @@ class VendorWalletHelper {
                 $amount = 50.00; // Safeguard
             }
 
-            // 3. Check if already credited for this order_id to avoid double crediting
-            $checkTx = $pdo->prepare("
-                SELECT id, amount 
-                FROM vendor_wallet_transactions 
-                WHERE order_id = ? AND type = 'CREDIT' AND vendor_id = ? 
-                LIMIT 1
-            ");
-            $checkTx->execute([$orderId, $vendorId]);
-            $existingTx = $checkTx->fetch(PDO::FETCH_ASSOC);
-            if ($existingTx) {
-                return (float)$existingTx['amount']; // Already credited
-            }
-
-            // 4. Ensure vendor_wallets row exists with lock
+            // 3. Ensure vendor_wallets row exists BEFORE checking/inserting ledger with FOR UPDATE lock
             $checkWallet = $pdo->prepare("SELECT id, balance FROM vendor_wallets WHERE vendor_id = ? FOR UPDATE");
             $checkWallet->execute([$vendorId]);
             $wallet = $checkWallet->fetch(PDO::FETCH_ASSOC);
@@ -298,10 +334,24 @@ class VendorWalletHelper {
                 $currentBalance = (float)$wallet['balance'];
             }
 
+            // 4. Check idempotently if already credited for this order_id under lock
+            $checkTx = $pdo->prepare("
+                SELECT id, amount 
+                FROM vendor_wallet_transactions 
+                WHERE order_id = ? AND type = 'CREDIT' AND vendor_id = ? 
+                LIMIT 1
+            ");
+            $checkTx->execute([$orderId, $vendorId]);
+            $existingTx = $checkTx->fetch(PDO::FETCH_ASSOC);
+            if ($existingTx) {
+                if ($startedTx && $pdo->inTransaction()) $pdo->commit();
+                return (float)$existingTx['amount']; // Already credited
+            }
+
             $newBalance = round($currentBalance + $amount, 2);
 
             // 5. Update balance
-            $updWallet = $pdo->prepare("UPDATE vendor_wallets SET balance = ?, updated_at = NOW() WHERE vendor_id = ?");
+            $updWallet = $pdo->prepare("UPDATE vendor_wallets SET balance = ? WHERE vendor_id = ?");
             $updWallet->execute([$newBalance, $vendorId]);
 
             // 6. Insert transaction record
@@ -319,8 +369,15 @@ class VendorWalletHelper {
                 "Earning credit for completed Order #$orderId (₹$formattedAmount)"
             ]);
 
-            return $amount;
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->commit();
+            }
+
+            return (float)$amount;
         } catch (Throwable $e) {
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log("Error crediting vendor wallet for Order #$orderId: " . $e->getMessage());
             return 0.00;
         }

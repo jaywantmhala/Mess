@@ -106,7 +106,7 @@ try {
             throw new Exception("Selected subscription plan is deactivated.", 422);
         }
         $duration        = getEffectivePlanValidityDays($plan);
-        $totalDeliveries = (int)$plan['total_deliveries'];
+        $totalDeliveries = resolveEffectivePlanBaseDeliveries($plan);
         $planName        = $plan['plan_name'];
         $planPrice       = (float)$plan['price'];
     } else {
@@ -158,10 +158,10 @@ try {
         $balance = (float)$wallet['balance'];
     }
 
-    // Update wallet balance with plan price
+    // Update wallet balance and plan credit balance with plan price
     $newBalance = round($balance + $planPrice, 2);
-    $updW = $pdo->prepare("UPDATE wallets SET balance = ? WHERE wallet_id = ?");
-    $updW->execute([$newBalance, $walletId]);
+    $updW = $pdo->prepare("UPDATE wallets SET balance = ?, plan_credit_balance = COALESCE(plan_credit_balance, 0) + ? WHERE wallet_id = ?");
+    $updW->execute([$newBalance, $planPrice, $walletId]);
 
     // Record wallet transaction
     $txnStmt = $pdo->prepare("

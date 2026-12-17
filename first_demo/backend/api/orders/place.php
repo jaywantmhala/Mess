@@ -175,10 +175,15 @@ try {
                 throw new Exception("Insufficient wallet balance. Minimum ₹" . number_format($areaTiffinCharge, 2) . " ($areaName Tiffin Charge) required in wallet to place an order.", 422);
             }
 
+            $isWalletMethod = (strtoupper($paymentMethod) === 'WALLET');
+            if ($isWalletMethod && !$activeSub && $walletBalance < $grandTotal) {
+                throw new Exception("Insufficient wallet balance. ₹" . number_format($grandTotal, 2) . " required in wallet to pay for this order.", 422);
+            }
+
             $walletDeducted   = $areaTiffinCharge;
             $remainingPayable = round(max(0.0, $grandTotal - $walletDeducted), 2);
 
-            if (strtoupper($paymentMethod) === 'WALLET' && $walletBalance >= $grandTotal) {
+            if ($isWalletMethod && $walletBalance >= $grandTotal) {
                 // Customer has sufficient balance to cover the entire order including tiffin charge
                 $walletDeducted   = $grandTotal;
                 $remainingPayable = 0.00;
@@ -187,9 +192,7 @@ try {
             if ($activeSub) {
                 $isSubscriptionOrder = 1;
                 $subscriptionId = (int)$activeSub['id'];
-                if (strtoupper($paymentMethod) !== 'WALLET') {
-                    $remainingPayable = 0.00;
-                }
+                $remainingPayable = 0.00;
             }
         }
     }
@@ -282,8 +285,8 @@ try {
     if ($walletDeducted > 0) {
         $newWalletBalance = round($walletBalance - $walletDeducted, 2);
 
-        $wUpd = $pdo->prepare("UPDATE wallets SET balance = ? WHERE wallet_id = ?");
-        $wUpd->execute([$newWalletBalance, $walletId]);
+        $wUpd = $pdo->prepare("UPDATE wallets SET balance = ?, plan_credit_balance = GREATEST(0, COALESCE(plan_credit_balance, 0) - ?) WHERE wallet_id = ?");
+        $wUpd->execute([$newWalletBalance, $walletDeducted, $walletId]);
 
         $wTxn = $pdo->prepare(
             "INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after)

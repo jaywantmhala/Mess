@@ -120,9 +120,22 @@ try {
         }
     }
 
+    // Ensure vendor wallet schema BEFORE transaction to avoid implicit commits
+    if ($status === 'completed') {
+        require_once __DIR__ . '/../../../helpers/vendor_wallet_helper.php';
+        VendorWalletHelper::ensureVendorWalletSchema($pdo);
+    }
+
+    $pdo->beginTransaction();
+
+    // Re-lock order row under transaction to prevent race conditions
+    $lockOrderStmt = $pdo->prepare("SELECT status FROM orders WHERE order_id = ? FOR UPDATE");
+    $lockOrderStmt->execute([$orderId]);
+    $lockedStatus = $lockOrderStmt->fetchColumn();
+
     // Update the status in DB
     if ($status === 'completed') {
-        $updateStmt = $pdo->prepare("UPDATE orders SET status = ?, delivered_at = NOW(), updated_at = NOW() WHERE order_id = ?");
+        $updateStmt = $pdo->prepare("UPDATE orders SET status = ?, delivered_at = COALESCE(delivered_at, NOW()), updated_at = NOW() WHERE order_id = ?");
     } else {
         $updateStmt = $pdo->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE order_id = ?");
     }
@@ -131,7 +144,6 @@ try {
     // If order is completed, process vendor wallet crediting (area tiffin charge) & subscription delivery deduction
     $creditedAmount = 0.00;
     if ($status === 'completed') {
-        require_once __DIR__ . '/../../../helpers/vendor_wallet_helper.php';
         $creditedAmount = VendorWalletHelper::creditVendorWalletForOrder($pdo, $orderId);
 
         $orderSubStmt = $pdo->prepare("SELECT subscription_id, is_subscription_order, COALESCE(delivery_counted, 0) AS delivery_counted FROM orders WHERE order_id = ?");
@@ -146,48 +158,52 @@ try {
             $updDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'COMPLETED' WHERE order_id = ?");
             $updDel->execute([$orderId]);
 
-            // 2. Fetch subscription for update
-            $subDataStmt = $pdo->prepare("SELECT remaining_deliveries, completed_deliveries, total_deliveries, customer_id FROM customer_subscriptions WHERE id = ? FOR UPDATE");
-            $subDataStmt->execute([$subId]);
-            $subData = $subDataStmt->fetch(PDO::FETCH_ASSOC);
+            // 2. Fetch subscription for update (only decrement if not already counted and not previously completed)
+            if ($lockedStatus !== 'completed') {
+                $subDataStmt = $pdo->prepare("SELECT remaining_deliveries, completed_deliveries, total_deliveries, customer_id FROM customer_subscriptions WHERE id = ? FOR UPDATE");
+                $subDataStmt->execute([$subId]);
+                $subData = $subDataStmt->fetch(PDO::FETCH_ASSOC);
 
-            if ($subData) {
-                $rem = $alreadyCounted
-                    ? max(0, (int)$subData['remaining_deliveries'])
-                    : max(0, (int)$subData['remaining_deliveries'] - 1);
-                $comp = $alreadyCounted
-                    ? (int)$subData['completed_deliveries']
-                    : (int)$subData['completed_deliveries'] + 1;
-                
-                $newStatus = 'ACTIVE';
-                $expiryTime = null;
-                if ($rem === 0) {
-                    $newStatus = 'COMPLETED';
-                    $expiryTime = date('Y-m-d H:i:s');
-                }
-
-                $updSub = $pdo->prepare("
-                    UPDATE customer_subscriptions 
-                    SET remaining_deliveries = ?, 
-                        completed_deliveries = ?, 
-                        status = ?, 
-                        expiration_timestamp = ?,
-                        updated_at = NOW() 
-                    WHERE id = ?
-                ");
-                $updSub->execute([$rem, $comp, $newStatus, $expiryTime, $subId]);
-
-                if ($rem === 0) {
-                    // Cancel any remaining PENDING deliveries
-                    $cancelDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'CANCELLED' WHERE subscription_id = ? AND status = 'PENDING'");
-                    $cancelDel->execute([$subId]);
+                if ($subData) {
+                    $rem = $alreadyCounted
+                        ? max(0, (int)$subData['remaining_deliveries'])
+                        : max(0, (int)$subData['remaining_deliveries'] - 1);
+                    $comp = $alreadyCounted
+                        ? (int)$subData['completed_deliveries']
+                        : (int)$subData['completed_deliveries'] + 1;
                     
-                    // Send FCM notification
-                    FcmHelper::sendToCustomer((int)$subData['customer_id'], "🍽️ Subscription Completed", "You have received all meals in your subscription. Renew now to get more meals!");
+                    $newStatus = 'ACTIVE';
+                    $expiryTime = null;
+                    if ($rem === 0) {
+                        $newStatus = 'COMPLETED';
+                        $expiryTime = date('Y-m-d H:i:s');
+                    }
+
+                    $updSub = $pdo->prepare("
+                        UPDATE customer_subscriptions 
+                        SET remaining_deliveries = ?, 
+                            completed_deliveries = ?, 
+                            status = ?, 
+                            expiration_timestamp = ?,
+                            updated_at = NOW() 
+                        WHERE id = ?
+                    ");
+                    $updSub->execute([$rem, $comp, $newStatus, $expiryTime, $subId]);
+
+                    if ($rem === 0) {
+                        // Cancel any remaining PENDING deliveries
+                        $cancelDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'CANCELLED' WHERE subscription_id = ? AND status = 'PENDING'");
+                        $cancelDel->execute([$subId]);
+                        
+                        // Send FCM notification
+                        FcmHelper::sendToCustomer((int)$subData['customer_id'], "🍽️ Subscription Completed", "You have received all meals in your subscription. Renew now to get more meals!");
+                    }
                 }
             }
         }
     }
+
+    $pdo->commit();
 
     $customerId = (int)$order['customer_id'];
     $hotelId = (int)$order['hotel_id'];
@@ -250,25 +266,23 @@ try {
         ];
         AblyHelper::publishOrderUpdate($orderId, $statusData);
 
-        if ($status === 'completed') {
+        if ($status === 'completed' && $creditedAmount > 0) {
             $vStmt = $pdo->prepare("SELECT vendor_id FROM hotels WHERE id = ? LIMIT 1");
             $vStmt->execute([$hotelId]);
             $vId = (int)$vStmt->fetchColumn();
-
-            $actualCredit = ($creditedAmount > 0) ? $creditedAmount : 50.00;
 
             AblyHelper::publish('VENDOR_WALLET_UPDATED', [
                 'order_id'      => $orderId,
                 'vendor_id'     => $vId,
                 'hotel_id'      => $hotelId,
-                'credit_amount' => $actualCredit,
+                'credit_amount' => (float)$creditedAmount,
                 'status'        => 'completed'
             ], AblyHelper::getVendorChannel($vId));
 
             AblyHelper::publish('VENDOR_WALLET_UPDATED', [
                 'order_id'      => $orderId,
                 'vendor_id'     => $vId,
-                'credit_amount' => $actualCredit,
+                'credit_amount' => (float)$creditedAmount,
                 'status'        => 'completed'
             ]);
         }
@@ -330,8 +344,9 @@ try {
     }
 
     $responsePayload = [
-        'order_id' => $orderId,
-        'status'   => $status
+        'order_id'        => $orderId,
+        'status'          => $status,
+        'credited_amount' => (float)$creditedAmount,
     ];
     if ($hasPendingTiffin && !empty($tiffinPayload)) {
         $responsePayload['has_pending_tiffin'] = true;
@@ -341,5 +356,6 @@ try {
     sendSuccess('Order status updated successfully.', $responsePayload);
 
 } catch (Throwable $e) {
+    if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     sendError('Database or system error: ' . $e->getMessage(), 500);
 }

@@ -84,7 +84,7 @@ try {
 
     $planPrice = (float)$plan['price'];
     $duration = getEffectivePlanValidityDays($plan);
-    $planTotalDeliveries = getEffectivePlanTotalDeliveries((int)$plan['total_deliveries']);
+    $planTotalDeliveries = getEffectivePlanTotalDeliveries(resolveEffectivePlanBaseDeliveries($plan));
 
     // 3. Recharge wallet first (Plan amount is stored in user's wallet)
     $wStmt = $pdo->prepare("SELECT wallet_id, balance FROM wallets WHERE customer_id = ? FOR UPDATE");

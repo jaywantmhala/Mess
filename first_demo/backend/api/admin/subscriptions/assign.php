@@ -119,8 +119,8 @@ try {
 
     $planName        = $plan['plan_name'];
     $planPrice       = $plan['price'];
-    $planDuration    = $plan['duration'];
-    $totalDeliveries = $plan['total_deliveries'];
+    $planDuration    = getEffectivePlanValidityDays($plan);
+    $totalDeliveries = resolveEffectivePlanBaseDeliveries($plan);
 
     // 3. Close/Supercede any existing active subscription for this customer
     $updOldSub = $pdo->prepare("

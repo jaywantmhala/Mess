@@ -1929,7 +1929,11 @@ const SizedBox(height: 2),
 
 Text(
 
-plan.effectiveValidityDays > 0 ? '${plan.effectiveValidityDays} Days Validity' : (plan.description ?? 'Validity details'),
+plan.effectiveValidityDays > 0
+    ? (plan.isCalendarMonthly && (plan.calendarMonthLabel ?? '').isNotEmpty
+        ? '${plan.effectiveValidityDays} Days Validity • ${plan.calendarMonthLabel} Calendar'
+        : '${plan.effectiveValidityDays} Days Validity')
+    : (plan.description ?? 'Validity details'),
 
 style: const TextStyle(
 

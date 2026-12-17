@@ -21,6 +21,7 @@ class _VendorWalletScreenState extends State<VendorWalletScreen> {
   bool _isLoadingTx = true;
   StreamSubscription? _wsSubscription;
   Timer? _webRefreshTimer;
+  final Set<int> _creditedOrderIds = {};
 
   @override
   void initState() {
@@ -59,27 +60,37 @@ class _VendorWalletScreenState extends State<VendorWalletScreen> {
 
   void _handleRealtimeOrderCompletion([dynamic eventData]) {
     if (!mounted) return;
-    setState(() {
-      if (_walletInfo != null) {
-        double credit = _walletInfo!.areaTiffinCharge;
-        if (eventData is Map && eventData['credit_amount'] != null) {
-          credit = double.tryParse(eventData['credit_amount'].toString()) ?? credit;
-        }
-        final newBal = _walletInfo!.balance + credit;
-        final newToday = _walletInfo!.todayEarnings + credit;
-        final newTodayOrders = _walletInfo!.todayOrdersCount + 1;
-        _walletInfo = VendorWalletInfo(
-          balance: newBal,
-          todayEarnings: newToday,
-          todayOrdersCount: newTodayOrders,
-          dailyBreakdown: _walletInfo!.dailyBreakdown,
-          areaTiffinCharge: _walletInfo!.areaTiffinCharge,
-          areaName: _walletInfo!.areaName,
-        );
-      }
-    });
+    final int? orderId = (eventData is Map && eventData['order_id'] != null)
+        ? int.tryParse(eventData['order_id'].toString())
+        : null;
+    final bool alreadyApplied = orderId != null && _creditedOrderIds.contains(orderId);
+    if (orderId != null) {
+      _creditedOrderIds.add(orderId);
+    }
 
-    // Silent background fetch
+    if (!alreadyApplied) {
+      setState(() {
+        if (_walletInfo != null) {
+          double credit = _walletInfo!.areaTiffinCharge;
+          if (eventData is Map && eventData['credit_amount'] != null) {
+            credit = double.tryParse(eventData['credit_amount'].toString()) ?? credit;
+          }
+          final newBal = _walletInfo!.balance + credit;
+          final newToday = _walletInfo!.todayEarnings + credit;
+          final newTodayOrders = _walletInfo!.todayOrdersCount + 1;
+          _walletInfo = VendorWalletInfo(
+            balance: newBal,
+            todayEarnings: newToday,
+            todayOrdersCount: newTodayOrders,
+            dailyBreakdown: _walletInfo!.dailyBreakdown,
+            areaTiffinCharge: _walletInfo!.areaTiffinCharge,
+            areaName: _walletInfo!.areaName,
+          );
+        }
+      });
+    }
+
+    // Silent background fetch to reconcile exact server balance
     _fetchWalletInfo();
     _fetchTransactions();
     _fetchPayouts();

@@ -39,7 +39,11 @@ try {
         SELECT cs.*, 
                COALESCE(p.plan_name, sp.plan_name, 'Subscription Plan') AS plan_name,
                COALESCE(p.price, sp.price, 0.00) AS price,
-               COALESCE(p.duration, sp.duration, 30) AS duration,
+               CASE
+                   WHEN cs.end_date IS NOT NULL AND cs.start_date IS NOT NULL AND DATEDIFF(cs.end_date, cs.start_date) > 0
+                   THEN DATEDIFF(cs.end_date, cs.start_date)
+                   ELSE COALESCE(p.duration, sp.duration, 30)
+               END AS duration,
                COALESCE(p.total_deliveries, sp.total_deliveries, 30) AS plan_total_deliveries, 
                COALESCE(p.meals_per_day, sp.meals_per_day, 1) AS meals_per_day,
                COALESCE(p.meal_type, sp.meal_type, 'VEG') AS meal_type,

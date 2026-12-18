@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../services/active_order_service.dart';
+import '../utils/app_sounds.dart';
 import 'order_status_screen.dart';
 import 'home_shell.dart';
 
@@ -62,10 +63,10 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Play success sound
-    _audioPlayer.setVolume(1.0).then((_) {
+    // Play warm ascending confirmation chime
+    _audioPlayer.setVolume(0.55).then((_) {
       _audioPlayer
-          .play(AssetSource('sounds/success.mp3'))
+          .play(AppSounds.orderSuccessSource())
           .catchError((e) => debugPrint('Sound error: $e'));
     });
 

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/order_packaging_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -21,6 +22,7 @@ $offset = ($page - 1) * $limit;
 
 try {
     $pdo = getDBConnection();
+    ensureOrderPackagingColumn($pdo);
 
     // Count total orders for this customer
     $countStmt = $pdo->prepare(
@@ -36,6 +38,7 @@ try {
             h.hotel_name  AS hotel_name,
             o.status,
             COALESCE(o.meal_type, 'Lunch') AS meal_type,
+            COALESCE(o.packaging_type, 'tiffin') AS packaging_type,
             o.grand_total,
             o.wallet_deducted,
             o.tiffin_charge,
@@ -47,7 +50,7 @@ try {
          LEFT JOIN order_items oi ON oi.order_id = o.order_id
          WHERE o.customer_id = :customer_id
          GROUP BY
-            o.order_id, h.hotel_name, o.status, o.meal_type,
+            o.order_id, h.hotel_name, o.status, o.meal_type, o.packaging_type,
             o.grand_total, o.wallet_deducted, o.tiffin_charge, o.created_at, o.tiffin_received_to_hotel
          ORDER BY o.created_at DESC
          LIMIT :limit OFFSET :offset"
@@ -64,6 +67,7 @@ try {
             'hotel_name'                =>          $row['hotel_name'],
             'status'                    =>          $row['status'],
             'meal_type'                 =>          $row['meal_type'] ?? 'Lunch',
+            'packaging_type'            =>          normalizePackagingType($row['packaging_type'] ?? 'tiffin'),
             'grand_total'               => number_format((float) $row['grand_total'],     2, '.', ''),
             'wallet_deducted'           => number_format((float) $row['wallet_deducted'], 2, '.', ''),
             'tiffin_charge'             => number_format((float) ($row['tiffin_charge'] ?? 50.00), 2, '.', ''),

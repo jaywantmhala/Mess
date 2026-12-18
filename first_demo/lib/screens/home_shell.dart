@@ -200,7 +200,7 @@ class HomeShellState extends State<HomeShell>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Hotel:',
+                              'Mess:',
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.4),
                                 fontSize: 12,

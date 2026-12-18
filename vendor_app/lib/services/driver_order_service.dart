@@ -22,6 +22,7 @@ class DriverOrder {
   final double customerLng;
   final String customerName;
   final String customerPhone;
+  final String packagingType;
 
   const DriverOrder({
     required this.orderId,
@@ -38,6 +39,7 @@ class DriverOrder {
     required this.customerLng,
     required this.customerName,
     required this.customerPhone,
+    this.packagingType = 'tiffin',
   });
 
   factory DriverOrder.fromJson(Map<String, dynamic> json) {
@@ -56,6 +58,7 @@ class DriverOrder {
       customerLng: double.tryParse(json['customer_lng'].toString()) ?? 0.0,
       customerName: json['customer_name'] as String? ?? '',
       customerPhone: json['customer_phone'] as String? ?? '',
+      packagingType: (json['packaging_type'] ?? 'tiffin').toString(),
     );
   }
 }
@@ -96,7 +99,7 @@ class DriverOrderRequest {
       requestId: int.tryParse((json['request_id'] ?? 0).toString()) ?? 0,
       orderId: int.tryParse((json['order_id'] ?? 0).toString()) ?? 0,
       driverId: int.tryParse((json['driver_id'] ?? 0).toString()) ?? 0,
-      hotelName: json['hotel_name']?.toString() ?? 'Restaurant',
+      hotelName: json['hotel_name']?.toString() ?? 'Mess',
       pickupAddress: json['pickup_address']?.toString() ?? json['hotel_address']?.toString() ?? '',
       dropAddress: json['drop_address']?.toString() ?? json['delivery_address']?.toString() ?? '',
       grandTotal: double.tryParse((json['grand_total'] ?? 0).toString()) ?? 0.0,

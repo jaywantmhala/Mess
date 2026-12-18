@@ -1885,7 +1885,7 @@ class _AddHotelScreenState extends State<AddHotelScreen>
 
         const SizedBox(height: 20),
         const Text(
-          'Upload Hotel Photo',
+          'Upload Mess Photo',
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w800,

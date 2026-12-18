@@ -1157,7 +1157,7 @@ class _HotelMenuScreenState extends State<HotelMenuScreen> {
                     color: Colors.white,
                   ),
                   label: const Text(
-                    'Call Hotel',
+                    'Call Mess',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: Colors.white,

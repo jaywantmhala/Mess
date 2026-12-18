@@ -8,6 +8,7 @@ import '../services/address_service.dart';
 import '../services/payu_service.dart';
 import '../services/payu_checkout_screen.dart';
 import '../services/wallet_service.dart';
+import '../utils/app_sounds.dart';
 import '../models/subscription_plan.dart';
 
 class CustomerSubscriptionScreen extends StatefulWidget {
@@ -1157,16 +1158,16 @@ await _processPaymentForPlan(selectedPlan.id);
       await WalletService.instance.getBalance();
     } catch (_) {}
 
-    // Play success chime sound safely
+    // Play warm subscription confirmation chime safely
     try {
       final player = AudioPlayer();
       if (!kIsWeb) {
         await player.setAudioContext(AudioContext(
           android: const AudioContextAndroid(
-            isSpeakerphoneOn: true,
-            stayAwake: true,
-            contentType: AndroidContentType.music,
-            usageType: AndroidUsageType.media,
+            isSpeakerphoneOn: false,
+            stayAwake: false,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.notification,
             audioFocus: AndroidAudioFocus.gainTransient,
           ),
           iOS: AudioContextIOS(
@@ -1175,8 +1176,8 @@ await _processPaymentForPlan(selectedPlan.id);
           ),
         ));
       }
-      await player.setVolume(1.0);
-      await player.play(AssetSource('sounds/success.mp3'));
+      await player.setVolume(0.55);
+      await player.play(AppSounds.orderSuccessSource());
     } catch (e) {
       debugPrint('Audio chime playback skipped: ');
     }

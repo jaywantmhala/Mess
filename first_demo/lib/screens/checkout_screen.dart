@@ -41,6 +41,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _isPlacingOrder = false;
 
   String _selectedPayment = 'COD'; // 'COD' | 'UPI'
+  String _selectedPackagingType = 'tiffin'; // 'tiffin' | 'packing'
   String _deliveryAddress = 'Fetching address...';
 
   @override
@@ -212,6 +213,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final result = await OrderService.instance.placeOrder(
         paymentMethod: _fullyPaidByWallet ? 'WALLET' : _selectedPayment,
         deliveryAddress: _deliveryAddress,
+        packagingType: _selectedPackagingType,
       );
       if (mounted) {
         setState(() => _isPlacingOrder = false);
@@ -226,6 +228,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           walletDeducted: result.walletDeducted,
           itemCount: widget.cart.totalQuantity,
           createdAt: DateTime.now(),
+          tiffinReceivedToHotel:
+              result.packagingType == 'packing' ? 'not_applicable' : 'pending',
+          packagingType: result.packagingType,
         );
         ActiveOrderService.instance.trackOrder(orderItem);
 
@@ -287,6 +292,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             _buildDeliveryAddress(),
             const SizedBox(height: 16),
             _buildOrderItems(),
+            const SizedBox(height: 16),
+            _buildPackagingSection(),
             const SizedBox(height: 16),
             _buildPaymentSummary(),
             const SizedBox(height: 16),
@@ -439,6 +446,118 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   // ── Payment Summary ───────────────────────────────────────────────────────────
+
+  Widget _buildPackagingSection() {
+    final bool isTiffin = _selectedPackagingType == 'tiffin';
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Food Packaging Option',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: _textDark,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _packagingChoiceTile(
+            value: 'tiffin',
+            title: 'Tiffin Box',
+            subtitle: 'Reusable mess tiffin box (Return on next order)',
+            color: const Color(0xFFEA580C),
+            icon: Icons.takeout_dining_rounded,
+          ),
+          const SizedBox(height: 8),
+          _packagingChoiceTile(
+            value: 'packing',
+            title: 'Packing (Container & Silicon Foil)',
+            subtitle: 'Disposable container & silicon foil (No return needed)',
+            color: _green,
+            icon: Icons.lunch_dining_rounded,
+          ),
+          if (isTiffin) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Icon(Icons.info_outline_rounded, color: Color(0xFFD97706), size: 17),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Note: If you choose Tiffin Box, you must return the empty tiffin box on your next order.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _packagingChoiceTile({
+    required String value,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required IconData icon,
+  }) {
+    final bool selected = _selectedPackagingType == value;
+    return InkWell(
+      onTap: () => setState(() => _selectedPackagingType = value),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.08) : _pageBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? color : _divider, width: selected ? 1.5 : 1),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: selected ? color : _textGrey, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _textDark),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: _textGrey),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+              color: selected ? color : _textGrey,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildPaymentSummary() {
     return _card(

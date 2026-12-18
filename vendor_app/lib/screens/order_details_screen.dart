@@ -337,7 +337,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -368,7 +370,6 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
               // Payment Method Badge
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -398,6 +399,34 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                     ),
                   ],
+                ),
+              ),
+              // Packaging Type Badge
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (order.packagingType == 'packing' || order.packagingType == 'polythene')
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: (order.packagingType == 'packing' || order.packagingType == 'polythene')
+                        ? const Color(0xFFA7F3D0)
+                        : const Color(0xFFFED7AA),
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  (order.packagingType == 'packing' || order.packagingType == 'polythene')
+                      ? '🛍️ Pack in: Polythene / Container & Foil'
+                      : '🍱 Pack in: Tiffin Box',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: (order.packagingType == 'packing' || order.packagingType == 'polythene')
+                        ? const Color(0xFF047857)
+                        : const Color(0xFFC2410C),
+                  ),
                 ),
               ),
             ],
@@ -814,7 +843,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       order.status == 'assigned'
                           ? 'AWAITING DRIVER ACCEPTANCE'
                           : order.status == 'accepted_by_driver'
-                              ? 'DRIVER HEADING TO HOTEL'
+                              ? 'DRIVER HEADING TO MESS'
                               : 'DRIVER DELIVERING ORDER',
                       style: const TextStyle(
                         color: AppColors.primary,

@@ -137,6 +137,7 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
               customerLng: old.customerLng,
               customerName: old.customerName,
               customerPhone: old.customerPhone,
+              packagingType: old.packagingType,
             );
             break;
           }
@@ -835,7 +836,47 @@ class DriverOrdersTabState extends State<DriverOrdersTab> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          Builder(
+            builder: (context) {
+              final bool isPacking =
+                  order.packagingType.toLowerCase() == 'packing' ||
+                      order.packagingType.toLowerCase() == 'polythene';
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isPacking
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isPacking
+                        ? const Color(0xFFA7F3D0)
+                        : const Color(0xFFFED7AA),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isPacking
+                          ? '🛍️ Polythene / Container & Foil (No Tiffin Return)'
+                          : '🍱 Tiffin Box (Returnable)',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: isPacking
+                            ? const Color(0xFF047857)
+                            : const Color(0xFFC2410C),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
 
           // Horizontal Dashed Divider
           CustomPaint(

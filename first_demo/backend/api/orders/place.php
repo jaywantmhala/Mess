@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../helpers/meal_helper.php';
 require_once __DIR__ . '/../../helpers/tiffin_charge_helper.php';
 require_once __DIR__ . '/../../helpers/redis_helper.php';
 require_once __DIR__ . '/../../helpers/subscription_helper.php';
+require_once __DIR__ . '/../../helpers/order_packaging_helper.php';
 
 
 header('Content-Type: application/json; charset=utf-8');
@@ -28,6 +29,8 @@ if (!isset($body['payment_method'], $body['delivery_address'])) {
 
 $paymentMethod   = trim((string) $body['payment_method']);
 $deliveryAddress = trim((string) ($body['delivery_address'] ?? ''));
+$packagingType   = normalizePackagingType($body['packaging_type'] ?? 'tiffin');
+$tiffinReturnState = ($packagingType === 'tiffin') ? 'pending' : 'not_applicable';
 
 if ($paymentMethod === '') { sendError('payment_method cannot be empty.', 422); }
 
@@ -73,6 +76,7 @@ try {
     if (empty($deliveryAddress)) { sendError('delivery_address cannot be empty.', 422); }
 
     ensureComplementaryMealSchema($pdo);
+    ensureOrderPackagingColumn($pdo);
     $pdo->beginTransaction();
 
     // ── 1. Fetch all cart items ──────────────────────────────────────────────
@@ -204,8 +208,8 @@ try {
     $orderStmt = $pdo->prepare(
         "INSERT INTO orders
             (customer_id, hotel_id, subtotal, delivery_fee, tax_amount,
-             grand_total, wallet_deducted, payment_method, delivery_address, status, delivery_otp, subscription_id, is_subscription_order, is_complementary_meal, delivery_counted, meal_type, tiffin_charge, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'created_order', ?, ?, ?, ?, ?, ?, ?, NOW())"
+             grand_total, wallet_deducted, payment_method, delivery_address, status, delivery_otp, subscription_id, is_subscription_order, is_complementary_meal, delivery_counted, meal_type, packaging_type, tiffin_received_to_hotel, tiffin_charge, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'created_order', ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())"
     );
     $orderStmt->execute([
         $customerId,
@@ -223,6 +227,8 @@ try {
         $isComplementaryMealOrder,
         $deliveryCounted,
         $mealType,
+        $packagingType,
+        $tiffinReturnState,
         $areaTiffinCharge
     ]);
     $orderId = (int) $pdo->lastInsertId();
@@ -404,6 +410,8 @@ try {
             'tiffin_charge'      => (float)$areaTiffinCharge,
             'area_name'          => $areaName,
             'payment_method'     => $paymentMethod,
+            'meal_type'          => $mealType,
+            'packaging_type'     => $packagingType,
             'delivery_address'   => $deliveryAddress,
             'status'             => 'created_order',
             'items'              => $itemsList,
@@ -437,6 +445,7 @@ try {
     sendSuccess('Order placed successfully.', [
         'order_id'              => $orderId,
         'meal_type'             => $mealType,
+        'packaging_type'        => $packagingType,
         'grand_total'           => number_format($grandTotal,        2, '.', ''),
         'wallet_deducted'       => number_format($walletDeducted,    2, '.', ''),
         'remaining_payable'     => number_format($remainingPayable,  2, '.', ''),

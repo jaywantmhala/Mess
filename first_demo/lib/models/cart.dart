@@ -45,7 +45,7 @@ class CartHotel {
   factory CartHotel.fromJson(Map<String, dynamic> json) => CartHotel(
         id: int.parse(json['id'].toString()),
         vendorId: json['vendor_id'] != null ? int.tryParse(json['vendor_id'].toString()) : null,
-        name: json['name'] as String? ?? 'Hotel',
+        name: json['name'] as String? ?? 'Mess',
       );
 }
 

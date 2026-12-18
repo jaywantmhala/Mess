@@ -10,6 +10,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
+require_once __DIR__ . '/../../helpers/order_packaging_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -30,6 +31,7 @@ if ($orderId <= 0) { sendError('Order ID is required.', 422); }
 
 try {
     $pdo = getDBConnection();
+    ensureOrderPackagingColumn($pdo);
 
     // Fetch order
     $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id = :order_id AND customer_id = :customer_id LIMIT 1");
@@ -84,6 +86,7 @@ try {
         'order_id' => (int)$order['order_id'],
         'status' => $order['status'],
         'meal_type' => $order['meal_type'] ?? 'Lunch',
+        'packaging_type' => normalizePackagingType($order['packaging_type'] ?? 'tiffin'),
         'subtotal' => (float)$subtotal,
         'delivery_fee' => (float)$order['delivery_fee'],
         'tax_amount' => (float)$order['tax_amount'],

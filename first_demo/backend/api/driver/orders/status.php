@@ -14,6 +14,7 @@ require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/fcm.php';
 require_once __DIR__ . '/../../../helpers/ably_helper.php';
 require_once __DIR__ . '/../../../helpers/driver_dispatch_helper.php';
+require_once __DIR__ . '/../../../helpers/order_packaging_helper.php';
 
 // ── JWT Authentication ────────────────────────────────────────────────────────
 $token   = JWT::getBearerToken();
@@ -55,6 +56,7 @@ if (!in_array($status, $validStatuses)) {
 
 try {
     $pdo = getDBConnection();
+    ensureOrderPackagingColumn($pdo);
 
     // Delegate cascade offer accept/reject consistently to DriverDispatchHelper
     if ($status === 'accepted_by_driver' || $status === 'rejected_by_driver') {
@@ -226,7 +228,8 @@ try {
             WHERE o.driver_id = :driver_id
               AND o.hotel_id = :hotel_id
               AND o.customer_id = :customer_id
-              AND o.tiffin_received_to_hotel = 'pending' 
+              AND o.tiffin_received_to_hotel = 'pending'
+              AND COALESCE(o.packaging_type, 'tiffin') = 'tiffin'
               AND o.order_id < :current_order_id 
               AND o.status = 'completed'
             ORDER BY o.order_id DESC 

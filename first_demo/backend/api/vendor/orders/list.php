@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/driver_dispatch_helper.php';
+require_once __DIR__ . '/../../../helpers/order_packaging_helper.php';
 
 // ── JWT Authentication ────────────────────────────────────────────────────────
 $token   = JWT::getBearerToken();
@@ -19,6 +20,7 @@ $vendorId = (int)$payload['sub'];
 
 try {
     $pdo = getDBConnection();
+    ensureOrderPackagingColumn($pdo);
     DriverDispatchHelper::advanceExpiredDispatches($pdo);
     
     $dateParam     = isset($_GET['date']) ? trim($_GET['date']) : '';
@@ -30,10 +32,11 @@ try {
                o.tax_amount, o.grand_total, o.wallet_deducted, o.payment_method, 
                o.delivery_address, o.status, o.created_at, o.updated_at,
                COALESCE(o.meal_type, 'Lunch') AS meal_type,
+               COALESCE(o.packaging_type, 'tiffin') AS packaging_type,
                COALESCE(c.full_name, 'Customer') AS customer_name, 
                COALESCE(c.email, '') AS customer_email, 
                COALESCE(c.phone_number, c.phone, '') AS customer_phone,
-               COALESCE(h.hotel_name, 'Hotel') AS hotel_name,
+               COALESCE(h.hotel_name, 'Mess') AS hotel_name,
                COALESCE(h.hotel_address, '') AS hotel_address,
                COALESCE(h.latitude, 0.0) AS hotel_latitude,
                COALESCE(h.longitude, 0.0) AS hotel_longitude,
@@ -129,6 +132,7 @@ try {
         $order['tax_amount'] = (float)$order['tax_amount'];
         $order['grand_total'] = (float)$order['grand_total'];
         $order['wallet_deducted'] = (float)$order['wallet_deducted'];
+        $order['packaging_type'] = normalizePackagingType($order['packaging_type'] ?? 'tiffin');
 
         if (($order['status'] ?? '') === 'ready' && empty($order['driver_id'])) {
             $snap = DriverDispatchHelper::buildSnapshot($pdo, $orderId);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
+import '../utils/app_sounds.dart';
 import 'home_shell.dart';
 
 /// Full-screen congratulations screen shown instantly when order is delivered.
@@ -87,10 +88,10 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen>
       CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
     );
 
-    // Play sound
-    _audioPlayer.setVolume(1.0).then((_) {
+    // Play warm celebration chime
+    _audioPlayer.setVolume(0.55).then((_) {
       _audioPlayer
-          .play(AssetSource('sounds/success.mp3'))
+          .play(AppSounds.orderSuccessSource())
           .catchError((e) => debugPrint('Sound error: $e'));
     });
 

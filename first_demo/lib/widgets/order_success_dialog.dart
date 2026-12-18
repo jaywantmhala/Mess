@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
+import '../utils/app_sounds.dart';
 
 /// Professional Order Placement Success Modal Dialog
 /// 100% matching screenshot design with 3-second auto-redirect.
@@ -26,8 +27,8 @@ class OrderSuccessDialog extends StatefulWidget {
     required VoidCallback onRedirect,
   }) {
     final audioPlayer = AudioPlayer();
-    audioPlayer.setVolume(1.0).then((_) {
-      audioPlayer.play(AssetSource('sounds/success.mp3')).catchError((e) {
+    audioPlayer.setVolume(0.55).then((_) {
+      audioPlayer.play(AppSounds.orderSuccessSource()).catchError((e) {
         debugPrint('Failed to play success sound: $e');
       });
     });

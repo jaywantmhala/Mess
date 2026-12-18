@@ -104,7 +104,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                             Icon(Icons.hotel_rounded, size: 18, color: _greenVerified),
                             SizedBox(width: 6),
                             Text(
-                              'Hotels',
+                              'Messes',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
@@ -300,7 +300,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                             ),
                             const SizedBox(height: 10),
                             const Text(
-                              'Manage your hotels, verify locations, and attract more guests — all in one place.',
+                              'Manage your messes, verify locations, and attract more guests — all in one place.',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: _greySub,
@@ -336,8 +336,8 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                 icon: Icons.apartment_rounded,
                                 iconBg: const Color(0xFFE6F4EA),
                                 iconColor: const Color(0xFF10B981),
-                                title: 'Manage Hotels',
-                                subtitle: 'Add, edit & manage your hotel listings',
+                                title: 'Manage Messes',
+                                subtitle: 'Add, edit & manage your mess listings',
                               ),
                               const Divider(height: 16, color: Color(0xFFF3F4F6)),
                               _buildFeatureRow(

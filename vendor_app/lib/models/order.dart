@@ -33,6 +33,7 @@ class VendorOrder {
   final double? customerLongitude;
   final double? distanceKm;
   final String mealType; // 'Lunch' or 'Dinner'
+  final String packagingType; // 'tiffin' or 'packing'
   String? dispatchStatus;
   String? dispatchDriverName;
   double? dispatchDistanceKm;
@@ -81,6 +82,7 @@ class VendorOrder {
     required this.customerEmail,
     required this.hotelName,
     this.mealType = 'Lunch',
+    this.packagingType = 'tiffin',
     this.dispatchStatus,
     this.dispatchDriverName,
     this.dispatchDistanceKm,
@@ -120,8 +122,9 @@ class VendorOrder {
       createdAt: json['created_at']?.toString() ?? '',
       customerName: json['customer_name']?.toString() ?? 'Customer',
       customerEmail: json['customer_email']?.toString() ?? '',
-      hotelName: json['hotel_name']?.toString() ?? 'Hotel',
+      hotelName: json['hotel_name']?.toString() ?? 'Mess',
       mealType: (json['meal_type'] ?? 'Lunch').toString(),
+      packagingType: (json['packaging_type'] ?? 'tiffin').toString(),
       dispatchStatus: json['dispatch_status']?.toString(),
       dispatchDriverName: json['dispatch_driver_name']?.toString(),
       dispatchDistanceKm: json['dispatch_distance_km'] != null

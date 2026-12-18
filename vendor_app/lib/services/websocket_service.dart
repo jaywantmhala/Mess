@@ -10,6 +10,7 @@ import 'auth_service.dart';
 import 'driver_auth_service.dart';
 import '../utils/app_config.dart';
 import '../utils/api_client.dart';
+import '../utils/app_sounds.dart';
 
 class WebSocketService {
   WebSocketService._();
@@ -336,7 +337,7 @@ class WebSocketService {
                       'order_id': orderId,
                       'driver_id': cachedDriverId,
                       'hotel_name': o['hotel_name'] ?? 'Restaurant',
-                      'pickup_address': o['hotel_address'] ?? o['pickup_address'] ?? 'Hotel Pickup Location',
+                      'pickup_address': o['hotel_address'] ?? o['pickup_address'] ?? 'Mess Pickup Location',
                       'drop_address': o['delivery_address'] ?? o['drop_address'] ?? 'Customer Delivery Address',
                       'grand_total': o['grand_total'] ?? 0.0,
                       'pickup_distance': o['pickup_distance'] ?? 1.85,
@@ -534,18 +535,18 @@ class WebSocketService {
     return 0;
   }
 
-  /// Play the notification alert sound
+  /// Play the gentle incoming order chime sound (soft, clear loop without harsh siren)
   Future<void> playAlertSound() async {
     try {
       final player = _getPlayer();
-      debugPrint('Ably Service: Playing danger alert sound...');
+      debugPrint('Ably Service: Playing gentle incoming order chime...');
       try {
         await player.setAudioContext(AudioContext(
           android: const AudioContextAndroid(
-            isSpeakerphoneOn: true,
+            isSpeakerphoneOn: false,
             stayAwake: true,
-            contentType: AndroidContentType.music,
-            usageType: AndroidUsageType.alarm,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.notificationRingtone,
             audioFocus: AndroidAudioFocus.gainTransient,
           ),
           iOS: AudioContextIOS(
@@ -558,15 +559,11 @@ class WebSocketService {
       }
 
       await player.setReleaseMode(ReleaseMode.loop);
-      await player.setVolume(1.0);
+      await player.setVolume(0.58);
       await player.stop();
-      
-      try {
-        await player.play(AssetSource('sound/danger_alert.mp3'));
-      } catch (_) {
-        await player.play(AssetSource('sounds/danger_alert.mp3'));
-      }
-      debugPrint('Ably Service: Played danger_alert.mp3 sound successfully.');
+
+      await player.play(AppSounds.incomingOrderChimeSource());
+      debugPrint('Ably Service: Played gentle incoming order chime successfully.');
     } catch (e, stack) {
       debugPrint('Ably Service: Failed to play alert sound: $e\n$stack');
     }

@@ -241,7 +241,8 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       final data = map['data'] is Map ? map['data'] : map;
       
       final orderId = int.tryParse(data['order_id']?.toString() ?? '') ?? 0;
-      final hotelName = data['hotel_name']?.toString() ?? 'Hotel';
+      final hotelName = data['hotel_name']?.toString() ?? 'Mess';
+      final packagingType = (data['packaging_type'] ?? 'tiffin').toString();
       final grandTotal = double.tryParse((data['grand_total'] ?? 0).toString()) ?? 0.0;
       final itemsList = data['items'] as List? ?? [];
       final distanceKm = double.tryParse((data['drop_distance_km'] ?? data['distance_km'] ?? data['distance'] ?? 0).toString()) ?? 0.0;
@@ -287,6 +288,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                       child: _NewOrderOverlayContent(
                         orderId: orderId,
                         hotelName: hotelName,
+                        packagingType: packagingType,
                         grandTotal: grandTotal,
                         itemsList: itemsList,
                         distanceKm: distanceKm,
@@ -561,6 +563,7 @@ class _NavItem {
 class _NewOrderOverlayContent extends StatefulWidget {
   final int orderId;
   final String hotelName;
+  final String packagingType;
   final double grandTotal;
   final List itemsList;
   final double distanceKm;
@@ -575,6 +578,7 @@ class _NewOrderOverlayContent extends StatefulWidget {
   const _NewOrderOverlayContent({
     required this.orderId,
     required this.hotelName,
+    this.packagingType = 'tiffin',
     required this.grandTotal,
     required this.itemsList,
     this.distanceKm = 0.0,
@@ -789,7 +793,42 @@ class _NewOrderOverlayContentState extends State<_NewOrderOverlayContent> with T
                         letterSpacing: -0.5,
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 8),
+                    Builder(
+                      builder: (context) {
+                        final bool isPacking =
+                            widget.packagingType.toLowerCase() == 'packing' ||
+                                widget.packagingType.toLowerCase() == 'polythene';
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isPacking
+                                ? const Color(0xFFECFDF5)
+                                : const Color(0xFFFFF7ED),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isPacking
+                                  ? const Color(0xFFA7F3D0)
+                                  : const Color(0xFFFED7AA),
+                            ),
+                          ),
+                          child: Text(
+                            isPacking
+                                ? '🛍️ Pack in: Polythene / Container & Foil'
+                                : '🍱 Pack in: Tiffin Box',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: isPacking
+                                  ? const Color(0xFF047857)
+                                  : const Color(0xFFC2410C),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
                     
                     // Thin horizontal divider
                     Divider(color: Colors.grey.shade200, height: 1, thickness: 1),

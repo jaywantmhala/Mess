@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/ably_helper.php';
 require_once __DIR__ . '/fcm.php';
+require_once __DIR__ . '/order_packaging_helper.php';
 
 class DriverDispatchHelper {
     public const REQUEST_TIMEOUT_SECONDS = 30;
@@ -22,6 +23,7 @@ class DriverDispatchHelper {
         if (self::$schemaEnsured) {
             return;
         }
+        ensureOrderPackagingColumn($pdo);
 
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS `driver_dispatch_requests` (
@@ -188,6 +190,7 @@ class DriverDispatchHelper {
             $orderStmt = $pdo->prepare("
                 SELECT o.order_id, o.customer_id, o.hotel_id, o.driver_id, o.status,
                        o.grand_total, o.delivery_fee, o.delivery_address,
+                       COALESCE(o.packaging_type, 'tiffin') AS packaging_type,
                        h.vendor_id, h.hotel_name, h.hotel_address,
                        h.latitude AS hotel_lat, h.longitude AS hotel_lng
                 FROM orders o
@@ -385,6 +388,7 @@ class DriverDispatchHelper {
             $orderStmt = $pdo->prepare("
                 SELECT o.order_id, o.customer_id, o.hotel_id, o.driver_id, o.status,
                        o.grand_total, o.delivery_fee, o.delivery_address,
+                       COALESCE(o.packaging_type, 'tiffin') AS packaging_type,
                        h.vendor_id, h.hotel_name, h.hotel_address,
                        h.latitude AS hotel_lat, h.longitude AS hotel_lng
                 FROM orders o
@@ -868,6 +872,7 @@ class DriverDispatchHelper {
                 o.grand_total,
                 o.delivery_fee,
                 o.delivery_address,
+                COALESCE(o.packaging_type, 'tiffin') AS packaging_type,
                 o.created_at,
                 o.customer_id,
                 h.id AS hotel_id,
@@ -921,6 +926,7 @@ class DriverDispatchHelper {
             $row['customer_lng']       = $custLng;
             $row['pickup_address']     = $row['hotel_address'] ?? '';
             $row['drop_address']       = $row['delivery_address'] ?? '';
+            $row['packaging_type']     = normalizePackagingType($row['packaging_type'] ?? 'tiffin');
         }
 
         return $rows;
@@ -1060,7 +1066,7 @@ class DriverDispatchHelper {
         $deliveryFee = (float)($order['delivery_fee'] ?? 0.0);
         $driverEarning = $deliveryFee > 0 ? $deliveryFee : round(35.0 + ($dropDistKm * 6.0), 2);
 
-        $hotelName = $order['hotel_name'] ?? 'Restaurant';
+        $hotelName = $order['hotel_name'] ?? 'Mess';
         $payload = [
             'request_id'         => $requestId,
             'order_id'           => $orderId,
@@ -1070,6 +1076,7 @@ class DriverDispatchHelper {
             'hotel_name'         => $hotelName,
             'pickup_address'     => $order['hotel_address'] ?? '',
             'drop_address'       => $order['delivery_address'] ?? '',
+            'packaging_type'     => normalizePackagingType($order['packaging_type'] ?? 'tiffin'),
             'grand_total'        => (float)($order['grand_total'] ?? 0.0),
             'driver_earning'     => $driverEarning,
             'distance_km'        => $distKm,

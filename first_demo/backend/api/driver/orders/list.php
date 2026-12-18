@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
 require_once __DIR__ . '/../../../helpers/driver_dispatch_helper.php';
+require_once __DIR__ . '/../../../helpers/order_packaging_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -27,6 +28,7 @@ if (!$payload || !isset($payload['sub']) || ($payload['role'] ?? '') !== 'driver
 $driverId = (int)$payload['sub'];
 
 $pdo = getDBConnection();
+ensureOrderPackagingColumn($pdo);
 $pendingOffers = DriverDispatchHelper::getPendingOffersForDriver($pdo, $driverId);
 
 $stmt = $pdo->prepare("
@@ -35,6 +37,7 @@ $stmt = $pdo->prepare("
         o.status, 
         o.grand_total, 
         o.payment_method, 
+        COALESCE(o.packaging_type, 'tiffin') AS packaging_type,
         o.delivery_address, 
         o.created_at,
         h.hotel_name, 
@@ -69,6 +72,7 @@ foreach ($orders as &$order) {
     $order['customer_lat'] = !empty($order['customer_lat']) ? (float)$order['customer_lat'] : 0.0;
     $order['customer_lng'] = !empty($order['customer_lng']) ? (float)$order['customer_lng'] : 0.0;
     $order['customer_phone'] = $order['customer_phone'] ?? '';
+    $order['packaging_type'] = normalizePackagingType($order['packaging_type'] ?? 'tiffin');
 }
 
 sendSuccess('Assigned orders retrieved.', [

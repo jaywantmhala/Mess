@@ -174,14 +174,14 @@ class HotelService {
         final hotel = Hotel.fromJson(data['hotel'] as Map<String, dynamic>);
         return HotelResult(
           success: true,
-          message: body['message'] as String? ?? 'Hotel registered successfully',
+          message: body['message'] as String? ?? 'Mess registered successfully',
           hotel: hotel,
         );
       }
 
       return HotelResult(
         success: false,
-        message: body['message'] as String? ?? 'Failed to add hotel.',
+        message: body['message'] as String? ?? 'Failed to add mess.',
       );
     } on SocketException {
       return const HotelResult(
@@ -292,7 +292,7 @@ class HotelService {
 
       return HotelResult(
         success: false,
-        message: body['message'] as String? ?? 'Failed to update hotel.',
+        message: body['message'] as String? ?? 'Failed to update mess.',
       );
     } on SocketException {
       return const HotelResult(
@@ -333,7 +333,7 @@ class HotelService {
         success: ok,
         message:
             body['message'] as String? ??
-            (ok ? 'Hotel deleted successfully.' : 'Failed to delete hotel.'),
+            (ok ? 'Mess deleted successfully.' : 'Failed to delete mess.'),
       );
     } on SocketException {
       return const HotelResult(

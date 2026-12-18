@@ -10,6 +10,7 @@ class OrderResult {
   final double? tiffinCharge;
   final String? areaName;
   final bool isComplementaryMeal;
+  final String packagingType;
 
   const OrderResult({
     required this.orderId,
@@ -21,6 +22,7 @@ class OrderResult {
     this.tiffinCharge,
     this.areaName,
     this.isComplementaryMeal = false,
+    this.packagingType = 'tiffin',
   });
 
   factory OrderResult.fromJson(Map<String, dynamic> json) => OrderResult(
@@ -33,6 +35,7 @@ class OrderResult {
         tiffinCharge: json['tiffin_charge'] != null ? double.tryParse(json['tiffin_charge'].toString()) : null,
         areaName: json['area_name'] as String?,
         isComplementaryMeal: json['is_complementary_meal'] == true,
+        packagingType: json['packaging_type']?.toString() ?? 'tiffin',
       );
 }
 
@@ -47,6 +50,7 @@ class OrderHistoryItem {
   final int itemCount;
   final DateTime createdAt;
   final String tiffinReceivedToHotel;
+  final String packagingType;
 
   const OrderHistoryItem({
     required this.orderId,
@@ -59,6 +63,7 @@ class OrderHistoryItem {
     required this.itemCount,
     required this.createdAt,
     this.tiffinReceivedToHotel = 'pending',
+    this.packagingType = 'tiffin',
   });
 
   factory OrderHistoryItem.fromJson(Map<String, dynamic> json) =>
@@ -74,6 +79,7 @@ class OrderHistoryItem {
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
             DateTime.now(),
         tiffinReceivedToHotel: json['tiffin_received_to_hotel'] as String? ?? 'pending',
+        packagingType: json['packaging_type']?.toString() ?? 'tiffin',
       );
 }
 
@@ -173,6 +179,7 @@ class OrderDetailsDeliveryPartner {
 class OrderDetails {
   final int orderId;
   final String status;
+  final String packagingType;
   final double subtotal;
   final double deliveryFee;
   final double taxAmount;
@@ -193,6 +200,7 @@ class OrderDetails {
   const OrderDetails({
     required this.orderId,
     required this.status,
+    this.packagingType = 'tiffin',
     required this.subtotal,
     required this.deliveryFee,
     required this.taxAmount,
@@ -216,6 +224,7 @@ class OrderDetails {
     return OrderDetails(
       orderId: int.parse(json['order_id'].toString()),
       status: json['status'] as String? ?? 'created_order',
+      packagingType: json['packaging_type']?.toString() ?? 'tiffin',
       subtotal: double.parse(json['subtotal'].toString()),
       deliveryFee: double.parse(json['delivery_fee'].toString()),
       taxAmount: double.parse(json['tax_amount'].toString()),

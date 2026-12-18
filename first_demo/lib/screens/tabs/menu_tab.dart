@@ -136,6 +136,10 @@ class MenuTabState extends State<MenuTab> {
     final delivered = order.status.toLowerCase() == 'completed' ||
         order.status.toLowerCase() == 'delivered';
     if (!delivered) return null;
+    if (order.packagingType == 'packing' ||
+        order.tiffinReceivedToHotel == 'not_applicable') {
+      return const _Chip(label: '📦 Packed Meal', color: _kBlue);
+    }
     if (order.tiffinReceivedToHotel == 'received') {
       return const _Chip(label: '✓ Tiffin Received', color: _kGreen);
     }

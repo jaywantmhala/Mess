@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET')     { sendError('Method not allowed. U
 require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/order_packaging_helper.php';
 
 $token   = JWT::getBearerToken();
 $payload = $token ? JWT::verify($token) : null;
@@ -27,6 +28,7 @@ $driverId = (int)$payload['sub'];
 
 try {
     $pdo = getDBConnection();
+    ensureOrderPackagingColumn($pdo);
 
     $requestedCustomerId = isset($_GET['customer_id']) ? (int)$_GET['customer_id'] : 0;
     $requestedHotelId    = isset($_GET['hotel_id']) ? (int)$_GET['hotel_id'] : 0;
@@ -49,6 +51,7 @@ try {
         FROM orders o
         JOIN hotels h ON o.hotel_id = h.id
         WHERE o.tiffin_received_to_hotel = 'pending'
+          AND COALESCE(o.packaging_type, 'tiffin') = 'tiffin'
           AND o.status = 'completed'
           AND o.driver_id = :driver_id
           AND o.customer_id = :customer_id

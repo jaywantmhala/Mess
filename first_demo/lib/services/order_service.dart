@@ -15,6 +15,7 @@ class OrderService {
   Future<OrderResult> placeOrder({
     required String paymentMethod,
     required String deliveryAddress,
+    String packagingType = 'tiffin',
   }) async {
     try {
       final response = await ApiClient.instance
@@ -23,6 +24,7 @@ class OrderService {
             body: jsonEncode({
               'payment_method': paymentMethod,
               'delivery_address': deliveryAddress,
+              'packaging_type': packagingType,
             }),
           )
           .timeout(_kOrderTimeout);

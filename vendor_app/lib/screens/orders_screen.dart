@@ -819,8 +819,12 @@ class _OrderCard extends StatelessWidget {
 
           const Divider(height: 1, color: _kBorder),
 
-          // ── Order type row (Dine-in / Delivery + Meal Type) ─────────────────
-          _OrderTypeRow(paymentMethod: order.paymentMethod, mealType: order.mealType),
+          // ── Order type row (Dine-in / Delivery + Meal Type + Packaging) ────
+          _OrderTypeRow(
+            paymentMethod: order.paymentMethod,
+            mealType: order.mealType,
+            packagingType: order.packagingType,
+          ),
 
           const Divider(height: 1, color: _kBorder),
 
@@ -960,9 +964,14 @@ class _CardHeader extends StatelessWidget {
 // ─── Order Type Row ───────────────────────────────────────────────────────────
 
 class _OrderTypeRow extends StatelessWidget {
-  const _OrderTypeRow({required this.paymentMethod, required this.mealType});
+  const _OrderTypeRow({
+    required this.paymentMethod,
+    required this.mealType,
+    this.packagingType = 'tiffin',
+  });
   final String paymentMethod;
   final String mealType;
+  final String packagingType;
 
   String get _label {
     // Map payment method / order type to readable label
@@ -975,11 +984,15 @@ class _OrderTypeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isDinner = mealType.toLowerCase() == 'dinner';
     final bool isCod = paymentMethod.toUpperCase() == 'COD';
+    final bool isPacking = packagingType.toLowerCase() == 'packing' ||
+        packagingType.toLowerCase() == 'polythene';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -994,39 +1007,38 @@ class _OrderTypeRow extends StatelessWidget {
                   color: _kInk,
                 ),
               ),
-              const SizedBox(width: 8),
-              // Payment method badge (COD vs WALLET)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isCod ? const Color(0xFFFEF3C7) : const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isCod ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE),
-                    width: 1,
+            ],
+          ),
+          // Payment method badge (COD vs WALLET)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: isCod ? const Color(0xFFFEF3C7) : const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isCod ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCod ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+                  size: 12,
+                  color: isCod ? const Color(0xFFD97706) : const Color(0xFF2563EB),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  isCod ? 'COD' : 'WALLET',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: isCod ? const Color(0xFFB45309) : const Color(0xFF1D4ED8),
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isCod ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
-                      size: 12,
-                      color: isCod ? const Color(0xFFD97706) : const Color(0xFF2563EB),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isCod ? 'COD' : 'WALLET',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: isCod ? const Color(0xFFB45309) : const Color(0xFF1D4ED8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
           // 🍛 Lunch / 🌙 Dinner Badge
           Container(
@@ -1056,6 +1068,26 @@ class _OrderTypeRow extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+          // 🍱 Tiffin vs 🛍️ Polythene / Foil Packaging Badge
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: isPacking ? const Color(0xFFECFDF5) : const Color(0xFFFFF7ED),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isPacking ? const Color(0xFFA7F3D0) : const Color(0xFFFED7AA),
+                width: 1,
+              ),
+            ),
+            child: Text(
+              isPacking ? '🛍️ Polythene / Foil' : '🍱 Tiffin Box',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: isPacking ? const Color(0xFF047857) : const Color(0xFFC2410C),
+              ),
             ),
           ),
         ],
@@ -1105,12 +1137,16 @@ class _CustomerSection extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          order.customerName,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: _kInk,
+                        Flexible(
+                          child: Text(
+                            order.customerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: _kInk,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -1148,6 +1184,8 @@ class _CustomerSection extends StatelessWidget {
                           : (order.customerEmail.isNotEmpty
                               ? order.customerEmail
                               : '+91 98765 43210'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
                         color: _kMid,
@@ -1157,6 +1195,7 @@ class _CustomerSection extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               // Action icons
               _CircleIconBtn(
                 icon: Icons.phone_rounded,
@@ -1559,7 +1598,7 @@ class _ActionButtons extends StatelessWidget {
                             s == 'assigned'
                                 ? 'Awaiting Acceptance'
                                 : s == 'accepted_by_driver'
-                                    ? 'Driver Heading to Hotel'
+                                    ? 'Driver Heading to Mess'
                                     : 'Driver Delivering Order',
                             style: const TextStyle(
                               color: _kRed,

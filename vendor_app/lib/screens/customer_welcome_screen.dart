@@ -178,7 +178,7 @@ class _CustomerWelcomeScreenState extends State<CustomerWelcomeScreen>
 
                                     // Subtitle
                                     const Text(
-                                      'Discover delicious food, explore top hotels near you and enjoy seamless ordering every day.',
+                                      'Discover delicious food, explore top messes near you and enjoy seamless ordering every day.',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: _greySub,
@@ -299,7 +299,7 @@ class _CustomerWelcomeScreenState extends State<CustomerWelcomeScreen>
                               icon: Icons.location_on_rounded,
                               iconBg: const Color(0xFFE6F4EA),
                               iconColor: _brandOrange,
-                              title: 'Nearby Hotels',
+                              title: 'Nearby Messes',
                               subtitle: 'Find great mess near your location',
                             ),
                           ),
@@ -324,7 +324,7 @@ class _CustomerWelcomeScreenState extends State<CustomerWelcomeScreen>
                               iconBg: const Color(0xFFFEF3C7),
                               iconColor: const Color(0xFFD97706),
                               title: 'Top Rated',
-                              subtitle: 'Choose from top rated & trusted hotels',
+                              subtitle: 'Choose from top rated & trusted messes',
                             ),
                           ),
                         ],

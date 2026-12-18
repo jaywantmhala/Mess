@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../models/order.dart';
 import 'order_service.dart';
+import '../utils/app_sounds.dart';
 import '../screens/order_status_screen.dart';
 
 // ─── Data Model ────────────────────────────────────────────────────────────
@@ -123,8 +124,8 @@ class OrderNotificationManager {
         ),
       ));
       await _audioPlayer.stop();
-      await _audioPlayer.setVolume(1.0);
-      await _audioPlayer.play(AssetSource('sounds/success.mp3'));
+      await _audioPlayer.setVolume(0.50);
+      await _audioPlayer.play(AppSounds.notificationChimeSource());
     } catch (e) {
       debugPrint('Error playing status update sound: $e');
     }

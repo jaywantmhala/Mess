@@ -817,7 +817,7 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                                   const SizedBox(width: 6),
                                   Text(
                                     _isLocationServiceable
-                                        ? 'Showing ${_hotels.length} hotels within 5 km'
+                                        ? 'Showing ${_hotels.length} messes within 5 km'
                                         : 'Service unavailable in this area',
                                     style: const TextStyle(
                                       fontSize: 12,
@@ -1764,7 +1764,7 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
               child: Row(
                 children: const [
                   Text(
-                    'See Hotels',
+                    'See Messes',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w900,

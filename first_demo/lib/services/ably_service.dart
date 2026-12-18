@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ably_flutter/ably_flutter.dart' as ably;
 import 'package:audioplayers/audioplayers.dart';
 import '../utils/app_config.dart';
+import '../utils/app_sounds.dart';
 
 class AblyService {
   AblyService._();
@@ -250,10 +251,10 @@ class AblyService {
       _isPlayingAlertSound = true;
       await _audioPlayer.setAudioContext(AudioContext(
         android: const AudioContextAndroid(
-          isSpeakerphoneOn: true,
-          stayAwake: true,
-          contentType: AndroidContentType.music,
-          usageType: AndroidUsageType.alarm,
+          isSpeakerphoneOn: false,
+          stayAwake: false,
+          contentType: AndroidContentType.sonification,
+          usageType: AndroidUsageType.notification,
           audioFocus: AndroidAudioFocus.gainTransient,
         ),
         iOS: AudioContextIOS(
@@ -261,12 +262,12 @@ class AblyService {
           options: {AVAudioSessionOptions.mixWithOthers},
         ),
       ));
-      await _audioPlayer.setReleaseMode(ReleaseMode.loop);
-      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.setReleaseMode(ReleaseMode.release);
+      await _audioPlayer.setVolume(0.52);
       await _audioPlayer.stop();
       if (!_isPlayingAlertSound) return;
-      await _audioPlayer.play(AssetSource('sounds/danger_alert.mp3'));
-      debugPrint('AblyService: Playing alert sound');
+      await _audioPlayer.play(AppSounds.notificationChimeSource());
+      debugPrint('AblyService: Playing soft notification chime');
     } catch (e) {
       debugPrint('AblyService: Failed to play alert sound — $e');
     }

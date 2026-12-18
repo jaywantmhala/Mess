@@ -271,7 +271,7 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Driver is on the way to your hotel for pickup.'
+              'Driver is on the way to your mess for pickup.'
                   '${(snap.vehicleNumber ?? '').isNotEmpty ? ' Vehicle: ${snap.vehicleNumber}' : ''}',
               style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
               textAlign: TextAlign.center,
@@ -299,7 +299,7 @@ class _DriverDispatchSheetState extends State<DriverDispatchSheet> {
 
     if (snap.dispatchStatus == 'pending') {
       final distText = (snap.distanceKm > 0 && snap.distanceKm < 9000)
-          ? '${snap.distanceKm.toStringAsFixed(1)} km from hotel'
+          ? '${snap.distanceKm.toStringAsFixed(1)} km from mess'
           : 'Nearby';
       return Container(
         padding: const EdgeInsets.all(16),

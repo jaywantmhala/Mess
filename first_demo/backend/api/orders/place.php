@@ -104,13 +104,21 @@ try {
     $targetHotelName = $targetHotelRow ? (string)$targetHotelRow['hotel_name'] : 'Hotel';
 
     $subtotal = 0.0;
+    $totalQuantity = 0;
     foreach ($cartItems as $item) {
-        $subtotal += (float)$item['price'] * (int)$item['quantity'];
+        $qty = max(1, (int)$item['quantity']);
+        $subtotal += (float)$item['price'] * $qty;
+        $totalQuantity += $qty;
     }
+    $totalQuantity = max(1, $totalQuantity);
 
-    // Resolve the customer's area tiffin charge dynamically
+    // Resolve the customer's unit area tiffin charge dynamically and multiply by item quantity
     $areaInfo = resolveAreaTiffinCharge($pdo, $customerId, $hotelId);
-    $areaTiffinCharge = (float)$areaInfo['tiffin_charge'];
+    $unitTiffinCharge = (float)$areaInfo['tiffin_charge'];
+    if ($unitTiffinCharge <= 0) {
+        $unitTiffinCharge = 50.00;
+    }
+    $areaTiffinCharge = round($unitTiffinCharge * $totalQuantity, 2);
     $areaName = $areaInfo['area_name'] ?? 'Area';
 
     $deliveryFee = 0.00;
@@ -153,13 +161,38 @@ try {
         $isSubscriptionOrder      = 1;
         $isComplementaryMealOrder = 1;
         $subscriptionId           = (int)$activeSub['id'];
-        $subtotal                 = 0.00;
-        $areaTiffinCharge         = 0.00;
-        $deliveryFee              = 0.00;
-        $taxAmount                = 0.00;
-        $grandTotal               = 0.00;
-        $walletDeducted           = 0.00;
-        $remainingPayable         = 0.00;
+
+        // Only 1 meal is free as complementary; any extra items beyond 1 must be paid
+        $paidExtraQty = max(0, $totalQuantity - 1);
+        if ($paidExtraQty === 0) {
+            $subtotal         = 0.00;
+            $areaTiffinCharge = 0.00;
+            $deliveryFee      = 0.00;
+            $taxAmount        = 0.00;
+            $grandTotal       = 0.00;
+            $walletDeducted   = 0.00;
+            $remainingPayable = 0.00;
+        } else {
+            $freeUnitPrice    = (float)($cartItems[0]['price'] ?? 0.0);
+            $subtotal         = round(max(0.0, $subtotal - $freeUnitPrice), 2);
+            $areaTiffinCharge = round($unitTiffinCharge * $paidExtraQty, 2);
+            $deliveryFee      = 0.00;
+            $taxAmount        = 0.00;
+            $grandTotal       = round($subtotal + $areaTiffinCharge, 2);
+            if (strtoupper($paymentMethod) === 'COD') {
+                $walletDeducted   = 0.00;
+                $remainingPayable = $grandTotal;
+            } else {
+                if ($walletBalance < $areaTiffinCharge) {
+                    throw new Exception("Insufficient wallet balance. Minimum ₹" . number_format($areaTiffinCharge, 2) . " ($areaName Tiffin Charge for {$paidExtraQty} extra item(s)) required in wallet.", 422);
+                }
+                if (strtoupper($paymentMethod) === 'WALLET' && $walletBalance < $grandTotal) {
+                    throw new Exception("Insufficient wallet balance. ₹" . number_format($grandTotal, 2) . " required in wallet for the extra items.", 422);
+                }
+                $walletDeducted   = (strtoupper($paymentMethod) === 'WALLET' && $walletBalance >= $grandTotal) ? $grandTotal : $areaTiffinCharge;
+                $remainingPayable = round(max(0.0, $grandTotal - $walletDeducted), 2);
+            }
+        }
     } else {
         // ── Payment Mode & Wallet Handling (Regular / Normal Subscription Meals) ──
         $isCod = (strtoupper($paymentMethod) === 'COD');
@@ -204,7 +237,12 @@ try {
 
     // ── 6. Insert order ──────────────────────────────────────────────────────
     $deliveryOtp = strval(rand(1000, 9999));
-    $deliveryCounted = ($isSubscriptionOrder && $subscriptionId) ? 1 : 0;
+    $deliveryCounted = 0;
+    if ($isSubscriptionOrder && $subscriptionId) {
+        $deliveryCounted = $isComplementaryMealOrder
+            ? 1
+            : min((int)$activeSub['remaining_deliveries'], $totalQuantity);
+    }
     $orderStmt = $pdo->prepare(
         "INSERT INTO orders
             (customer_id, hotel_id, subtotal, delivery_fee, tax_amount,
@@ -247,14 +285,14 @@ try {
         } else {
             $updSubStmt = $pdo->prepare("
                 UPDATE customer_subscriptions
-                SET remaining_deliveries = GREATEST(0, remaining_deliveries - 1),
-                    completed_deliveries = completed_deliveries + 1,
+                SET remaining_deliveries = GREATEST(0, remaining_deliveries - ?),
+                    completed_deliveries = completed_deliveries + ?,
                     complementary_locked_vendor_id = ?,
                     complementary_locked_hotel_id = ?,
                     complementary_locked_hotel_name = ?
                 WHERE id = ?
             ");
-            $updSubStmt->execute([$targetVendorId, $hotelId, $targetHotelName, $subscriptionId]);
+            $updSubStmt->execute([$deliveryCounted, $deliveryCounted, $targetVendorId, $hotelId, $targetHotelName, $subscriptionId]);
         }
 
         $pendingDelStmt = $pdo->prepare("
@@ -298,10 +336,11 @@ try {
             "INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after)
              VALUES (?, 'DEBIT', ?, ?, ?)"
         );
+        $qtyLabel = $totalQuantity > 1 ? " x{$totalQuantity}" : "";
         $wTxn->execute([
             $walletId,
             $walletDeducted,
-            'Order #' . $orderId . ' (' . $areaName . ' Tiffin Charge)',
+            'Order #' . $orderId . ' (' . $areaName . ' Tiffin Charge' . $qtyLabel . ')',
             $newWalletBalance,
         ]);
     }

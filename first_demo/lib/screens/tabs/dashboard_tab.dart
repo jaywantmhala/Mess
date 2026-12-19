@@ -262,13 +262,18 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
               )?.isAfter(DateTime.now().subtract(const Duration(days: 1))) ==
               true;
 
+      final nearbyHotels =
+          res.hotels.where((h) => (h.distance ?? 0) <= 5.0).toList();
       bool locationServiceable =
-          planRes.serviceable || planRes.plans.isNotEmpty;
+          planRes.serviceable ||
+          planRes.plans.isNotEmpty ||
+          (hasSub && nearbyHotels.isNotEmpty);
       bool planServiceableAtLocation = true;
 
       if (hasSub) {
         if (currentSub != null &&
-            currentSub['is_serviceable_at_address'] == false) {
+            currentSub['is_serviceable_at_address'] == false &&
+            nearbyHotels.isEmpty) {
           planServiceableAtLocation = false;
         }
       }
@@ -279,9 +284,7 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
 
       if (mounted) {
         setState(() {
-          _backendHotels = res.hotels
-              .where((h) => (h.distance ?? 0) <= 5.0)
-              .toList();
+          _backendHotels = nearbyHotels;
           _hasActiveSubscription = hasSub;
           _isLocationServiceable = locationServiceable;
           _isSubscribedPlanServiceableAtLocation = planServiceableAtLocation;
@@ -1370,7 +1373,7 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: const [
                   Text(
-                    'Plan Not Available Here',
+                    'No Mess Available Here',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w900,
@@ -1379,7 +1382,7 @@ class _HotelLocatorDashboardState extends State<HotelLocatorDashboard>
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'Your active plan is not available at this current location.',
+                    'No partner messes are available at this current location yet.',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: _greySub,

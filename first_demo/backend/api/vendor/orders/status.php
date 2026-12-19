@@ -115,18 +115,19 @@ try {
             }
         }
 
-        if (!empty($lockedOrder['is_subscription_order']) && !empty($lockedOrder['subscription_id']) && (int)$lockedOrder['delivery_counted'] === 1) {
+        $countedDeliveries = (int)($lockedOrder['delivery_counted'] ?? 0);
+        if (!empty($lockedOrder['is_subscription_order']) && !empty($lockedOrder['subscription_id']) && $countedDeliveries > 0) {
             $subId = (int)$lockedOrder['subscription_id'];
             $isComp = ((int)$lockedOrder['is_complementary_meal'] === 1);
             $pdo->prepare("
                 UPDATE customer_subscriptions
-                SET remaining_deliveries = LEAST(total_deliveries, remaining_deliveries + 1),
-                    completed_deliveries = GREATEST(0, completed_deliveries - 1),
+                SET remaining_deliveries = LEAST(total_deliveries, remaining_deliveries + ?),
+                    completed_deliveries = GREATEST(0, completed_deliveries - ?),
                     complementary_meals_remaining = CASE WHEN ? = 1 THEN 1 ELSE complementary_meals_remaining END,
                     status = CASE WHEN status = 'COMPLETED' AND end_date >= CURDATE() THEN 'ACTIVE' ELSE status END,
                     updated_at = NOW()
                 WHERE id = ?
-            ")->execute([$isComp ? 1 : 0, $subId]);
+            ")->execute([$countedDeliveries, $countedDeliveries, $isComp ? 1 : 0, $subId]);
             $pdo->prepare("UPDATE subscription_deliveries SET status = 'PENDING', order_id = NULL WHERE order_id = ?")->execute([$orderId]);
             $pdo->prepare("UPDATE orders SET delivery_counted = 0 WHERE order_id = ?")->execute([$orderId]);
         }
@@ -143,7 +144,7 @@ try {
 
         if ($orderSub && $orderSub['is_subscription_order'] && $orderSub['subscription_id']) {
             $subId = (int)$orderSub['subscription_id'];
-            $alreadyCounted = ((int)($orderSub['delivery_counted'] ?? 0) === 1);
+            $alreadyCounted = ((int)($orderSub['delivery_counted'] ?? 0) > 0);
 
             // 1. Update subscription_deliveries status to COMPLETED
             $updDel = $pdo->prepare("UPDATE subscription_deliveries SET status = 'COMPLETED' WHERE order_id = ?");
@@ -151,17 +152,22 @@ try {
 
             // 2. Fetch subscription for update
             if ($previousStatus !== 'completed') {
+                $qtyStmt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 1) FROM order_items WHERE order_id = ?");
+                $qtyStmt->execute([$orderId]);
+                $orderQty = max(1, (int)$qtyStmt->fetchColumn());
+
                 $subDataStmt = $pdo->prepare("SELECT remaining_deliveries, completed_deliveries, total_deliveries, customer_id FROM customer_subscriptions WHERE id = ? FOR UPDATE");
                 $subDataStmt->execute([$subId]);
                 $subData = $subDataStmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($subData) {
+                    $decQty = min((int)$subData['remaining_deliveries'], $orderQty);
                     $rem = $alreadyCounted
                         ? max(0, (int)$subData['remaining_deliveries'])
-                        : max(0, (int)$subData['remaining_deliveries'] - 1);
+                        : max(0, (int)$subData['remaining_deliveries'] - $decQty);
                     $comp = $alreadyCounted
                         ? (int)$subData['completed_deliveries']
-                        : (int)$subData['completed_deliveries'] + 1;
+                        : (int)$subData['completed_deliveries'] + $decQty;
                     
                     $newStatus = 'ACTIVE';
                     $expiryTime = null;

@@ -34,20 +34,27 @@ class _CartScreenState extends State<CartScreen> {
   String _selectedPackagingType = 'tiffin'; // 'tiffin' | 'packing'
   bool _userSelectedPaymentManually = false;
 
+  bool get _isFullyComplementaryFree =>
+      _cart.isComplementaryMeal && _cart.tiffinCharge <= 0 && _cart.subtotal <= 0;
+
   void _syncDefaultPaymentMethod() {
     if (_userSelectedPaymentManually) return;
     final canUseWallet = _hasActiveSubscription == true &&
-        (_cart.isComplementaryMeal || _walletBalance >= _effectiveTiffinCharge);
+        (_isFullyComplementaryFree || _walletBalance >= _effectiveTiffinCharge);
     if (canUseWallet) {
       _selectedPaymentMethod = 'WALLET';
     }
   }
 
-  double get _effectiveTiffinCharge => _cart.isComplementaryMeal
+  double get _effectiveTiffinCharge => _isFullyComplementaryFree
       ? 0.0
-      : (_cart.tiffinCharge > 0 ? _cart.tiffinCharge : 50.0);
+      : (_cart.isComplementaryMeal
+          ? _cart.tiffinCharge
+          : (_cart.tiffinCharge > 0
+              ? _cart.tiffinCharge
+              : 50.0 * (_cart.totalQuantity > 0 ? _cart.totalQuantity : 1)));
 
-  double get _baseBill => _cart.isComplementaryMeal
+  double get _baseBill => _isFullyComplementaryFree
       ? 0.0
       : (_cart.grandTotal > 0
           ? _cart.grandTotal
@@ -412,7 +419,7 @@ class _CartScreenState extends State<CartScreen> {
     }
 
     final tiffinCharge = _effectiveTiffinCharge;
-    if (!_cart.isComplementaryMeal && _selectedPaymentMethod == 'WALLET') {
+    if (!_isFullyComplementaryFree && _selectedPaymentMethod == 'WALLET') {
       final hasSub = await _verifySubscriptionForWallet();
       if (!mounted) return;
       if (!hasSub) {
@@ -420,7 +427,7 @@ class _CartScreenState extends State<CartScreen> {
         return;
       }
     }
-    if (!_cart.isComplementaryMeal &&
+    if (!_isFullyComplementaryFree &&
         _selectedPaymentMethod == 'WALLET' &&
         _walletBalance < tiffinCharge) {
       final areaSuffix = (_cart.areaName != null && _cart.areaName!.isNotEmpty)
@@ -1301,11 +1308,11 @@ class _CartScreenState extends State<CartScreen> {
           // Row 1: Item Total
           _buildBillRow(
             'Item Total (${_cart.totalQuantity})',
-            _cart.isComplementaryMeal
+            _isFullyComplementaryFree
                 ? 'FREE'
                 : '₹${_cart.subtotal.toStringAsFixed(2)}',
             isBold: false,
-            valueColor: _cart.isComplementaryMeal ? const Color(0xFF10B981) : null,
+            valueColor: _isFullyComplementaryFree ? const Color(0xFF10B981) : null,
           ),
           const SizedBox(height: 12),
 
@@ -1317,14 +1324,16 @@ class _CartScreenState extends State<CartScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Tiffin Charge',
+                    _cart.totalQuantity > 1
+                        ? 'Tiffin Charge (${_cart.totalQuantity})'
+                        : 'Tiffin Charge',
                     style: TextStyle(
                       fontSize: 13.5,
                       color: Colors.grey.shade600,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (_cart.hasDiscount && !_cart.isComplementaryMeal) ...[
+                  if (_cart.hasDiscount && !_isFullyComplementaryFree) ...[
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1348,7 +1357,7 @@ class _CartScreenState extends State<CartScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_cart.hasDiscount && !_cart.isComplementaryMeal) ...[
+                  if (_cart.hasDiscount && !_isFullyComplementaryFree) ...[
                     Text(
                       '₹${_cart.originalTiffinCharge.toStringAsFixed(2)}',
                       style: TextStyle(
@@ -1361,13 +1370,13 @@ class _CartScreenState extends State<CartScreen> {
                     const SizedBox(width: 6),
                   ],
                   Text(
-                    _cart.isComplementaryMeal
+                    _isFullyComplementaryFree
                         ? 'FREE'
                         : '₹${tiffinCharge.toStringAsFixed(2)}',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: (_cart.isComplementaryMeal || _cart.hasDiscount)
+                      color: (_isFullyComplementaryFree || _cart.hasDiscount)
                           ? const Color(0xFF16A34A)
                           : const Color(0xFF0F172A),
                     ),
@@ -1521,7 +1530,7 @@ class _CartScreenState extends State<CartScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                _cart.isComplementaryMeal
+                _isFullyComplementaryFree
                     ? 'Complementary Meal (Total)'
                     : (_selectedPaymentMethod == 'COD' ? 'Pay Cash on Delivery' : 'To Pay (Net Payable)'),
                 style: const TextStyle(
@@ -1531,13 +1540,13 @@ class _CartScreenState extends State<CartScreen> {
                 ),
               ),
               Text(
-                _cart.isComplementaryMeal
+                _isFullyComplementaryFree
                     ? 'FREE (₹0)'
                     : '₹${payableAmount.toStringAsFixed(2)}',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
-                  color: _cart.isComplementaryMeal
+                  color: _isFullyComplementaryFree
                       ? const Color(0xFF10B981)
                       : const Color(0xFFEF4444),
                 ),
@@ -2283,13 +2292,13 @@ class _CartScreenState extends State<CartScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _cart.isComplementaryMeal
+                                  _isFullyComplementaryFree
                                       ? 'FREE (₹0)'
                                       : '₹${payableAmount.toStringAsFixed(payableAmount % 1 == 0 ? 0 : 2)}',
                                   style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
-                                    color: _cart.isComplementaryMeal
+                                    color: _isFullyComplementaryFree
                                         ? const Color(0xFF10B981)
                                         : const Color(0xFF0F172A),
                                   ),
@@ -2306,14 +2315,14 @@ class _CartScreenState extends State<CartScreen> {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                _cart.isComplementaryMeal
+                                _isFullyComplementaryFree
                                     ? 'Complementary Last Meal'
                                     : (isCod
                                         ? 'Cash on Delivery'
                                         : 'Wallet: ₹${_walletBalance.toStringAsFixed(_walletBalance % 1 == 0 ? 0 : 2)}'),
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: _cart.isComplementaryMeal
+                                  color: _isFullyComplementaryFree
                                       ? const Color(0xFF10B981)
                                       : (isCod ? const Color(0xFFD97706) : const Color(0xFF10B981)),
                                   fontWeight: FontWeight.w700,
@@ -2331,12 +2340,13 @@ class _CartScreenState extends State<CartScreen> {
                 // Right: Order Button
                 ElevatedButton(
                   onPressed: (_isPlacingOrder ||
+                          _updatingItems.isNotEmpty ||
                           (_cart.isComplementaryMeal &&
                               _cart.complementaryVendorMismatch))
                       ? null
                       : _placeOrder,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _cart.isComplementaryMeal
+                    backgroundColor: _isFullyComplementaryFree
                         ? const Color(0xFF10B981)
                         : const Color(0xFFEF4444),
                     foregroundColor: Colors.white,
@@ -2359,7 +2369,7 @@ class _CartScreenState extends State<CartScreen> {
                           ),
                         )
                       : Text(
-                          _cart.isComplementaryMeal
+                          _isFullyComplementaryFree
                               ? 'Claim Free Meal'
                               : (isCod ? 'Place Order (COD)' : 'Pay with Wallet'),
                           style: const TextStyle(

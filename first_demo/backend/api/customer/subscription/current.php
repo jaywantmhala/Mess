@@ -103,9 +103,9 @@ try {
     $subscription['locked_hotel_id']               = $compState['locked_hotel_id'];
     $subscription['locked_hotel_name']             = $compState['locked_hotel_name'];
 
-    // 2. Check if active subscription plan is serviceable at customer's current address
-    //    Resolves the plan's service_location (new model) or falls back to sub_area (legacy).
-    //    Rule §6: distance_km <= radius_km + 0.2 (GPS tolerance)
+    // 2. Check if customer's current address is serviceable (cross-city roaming enabled):
+    //    Any active Hungrily service_location OR active sub_area OR active nearby mess/hotel (<= 5.5 km)
+    //    allows the subscribed customer to order from their current location using that city/zone's rate.
     $isServiceableAtAddress = true;
     $addressWarning         = null;
 
@@ -131,52 +131,69 @@ try {
         $hasCoords = ($customerLat != 0.0 && $customerLng != 0.0);
 
         if ($hasCoords) {
-            // Try the new plans table first (service_location_id)
-            $planId = (int)$subscription['plan_id'];
-            $geoRow = null;
-
-            // Check new plans table
-            $newPlanStmt = $pdo->prepare("
-                SELECT sl.latitude, sl.longitude, sl.radius_km,
-                       ROUND(ST_Distance_Sphere(
-                           sl.location,
-                           ST_PointFromText(CONCAT('POINT(', :clng, ' ', :clat, ')'), 4326)
-                       ) / 1000, 3) AS distance_km
-                FROM plans p
-                JOIN service_locations sl ON p.service_location_id = sl.id
-                WHERE p.id = :plan_id AND sl.latitude != 0 AND sl.longitude != 0
+            // A. Check if ANY active service_locations covers current coordinates
+            $anyZoneStmt = $pdo->prepare("
+                SELECT sl.id
+                FROM service_locations sl
+                WHERE sl.status = 'active'
+                  AND sl.latitude != 0 AND sl.longitude != 0
+                  AND ST_Distance_Sphere(
+                      sl.location,
+                      ST_PointFromText(CONCAT('POINT(', :clng, ' ', :clat, ')'), 4326)
+                  ) <= (sl.radius_km + 0.2) * 1000
                 LIMIT 1
             ");
-            $newPlanStmt->execute([':clat' => $customerLat, ':clng' => $customerLng, ':plan_id' => $planId]);
-            $geoRow = $newPlanStmt->fetch(PDO::FETCH_ASSOC);
+            $anyZoneStmt->execute([':clat' => $customerLat, ':clng' => $customerLng]);
+            $matchedZone = $anyZoneStmt->fetch(PDO::FETCH_ASSOC);
 
-            // Fallback: legacy sub_area (subscription_plans table)
-            if (!$geoRow) {
-                $legacyStmt = $pdo->prepare("
-                    SELECT sa.latitude, sa.longitude, sa.delivery_radius AS radius_km,
-                           ROUND(ST_Distance_Sphere(
-                               sa.location,
-                               ST_PointFromText(CONCAT('POINT(', :clng, ' ', :clat, ')'), 4326)
-                           ) / 1000, 3) AS distance_km
-                    FROM subscription_plans sp
-                    JOIN sub_areas sa ON sp.sub_area_id = sa.id
-                    WHERE sp.id = :plan_id AND sa.latitude != 0 AND sa.longitude != 0
-                    LIMIT 1
-                ");
-                $legacyStmt->execute([':clat' => $customerLat, ':clng' => $customerLng, ':plan_id' => $planId]);
-                $geoRow = $legacyStmt->fetch(PDO::FETCH_ASSOC);
+            // B. Fallback: check any legacy sub_areas or any mess/hotel within 5.5 km
+            $matchedLegacy = false;
+            $matchedHotel  = false;
+            if (!$matchedZone) {
+                try {
+                    $legStmt = $pdo->prepare("
+                        SELECT sa.id FROM sub_areas sa
+                        WHERE sa.latitude != 0 AND sa.longitude != 0
+                          AND ST_Distance_Sphere(
+                              sa.location,
+                              ST_PointFromText(CONCAT('POINT(', :clng, ' ', :clat, ')'), 4326)
+                          ) <= (sa.delivery_radius + 0.2) * 1000
+                        LIMIT 1
+                    ");
+                    $legStmt->execute([':clat' => $customerLat, ':clng' => $customerLng]);
+                    $matchedLegacy = (bool)$legStmt->fetch();
+                } catch (Throwable $e) {}
             }
 
-            if ($geoRow) {
-                $distKm      = (float)$geoRow['distance_km'];
-                $radiusKm    = (float)($geoRow['radius_km'] ?? 5.0);
-                $allowedKm   = $radiusKm + 0.2; // GPS_TOLERANCE_KM
+            if (!$matchedZone && !$matchedLegacy) {
+                try {
+                    $hNearStmt = $pdo->prepare("
+                        SELECT id
+                        FROM hotels
+                        WHERE latitude != 0 AND longitude != 0
+                          AND (
+                              6371 * acos(
+                                  LEAST(1.0, GREATEST(-1.0,
+                                      cos(radians(:lat1)) * cos(radians(latitude)) *
+                                      cos(radians(longitude) - radians(:lng)) +
+                                      sin(radians(:lat2)) * sin(radians(latitude))
+                                  ))
+                              )
+                          ) <= 5.5
+                        LIMIT 1
+                    ");
+                    $hNearStmt->execute([
+                        ':lat1' => $customerLat,
+                        ':lng'  => $customerLng,
+                        ':lat2' => $customerLat,
+                    ]);
+                    $matchedHotel = (bool)$hNearStmt->fetch();
+                } catch (Throwable $e) {}
+            }
 
-                if ($distKm > $allowedKm) {
-                    $isServiceableAtAddress = false;
-                    $addressWarning = "Your activated subscription is not available at this selected location. "
-                        . "(Distance: {$distKm} km, Plan zone: {$radiusKm} km radius)";
-                }
+            if (!$matchedZone && !$matchedLegacy && !$matchedHotel) {
+                $isServiceableAtAddress = false;
+                $addressWarning = "No partner messes or service zones are available at this selected location yet.";
             }
         }
     }

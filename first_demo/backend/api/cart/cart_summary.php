@@ -94,10 +94,11 @@ if (!function_exists('getCartSummary')) {
         }
 
         $areaInfo = resolveAreaTiffinCharge($pdo, $customerId, $hotelId);
-        $tiffinCharge = (float)$areaInfo['tiffin_charge'];
-        if ($tiffinCharge <= 0) {
-            $tiffinCharge = 50.00;
+        $unitTiffinCharge = (float)$areaInfo['tiffin_charge'];
+        if ($unitTiffinCharge <= 0) {
+            $unitTiffinCharge = 50.00;
         }
+        $unitOrigTiffin = (float)($areaInfo['original_tiffin_charge'] ?? 0.0);
         $areaName = $areaInfo['area_name'];
 
         $deliveryFee = 0.00;
@@ -105,12 +106,20 @@ if (!function_exists('getCartSummary')) {
         $originalSubtotal = $subtotal;
         $vendorMismatch = ($isComplementaryMeal && $compState['locked_vendor_id'] !== null && $vendorId !== (int)$compState['locked_vendor_id']);
 
+        $effectiveQty = max(1, $totalQuantity);
         if ($isComplementaryMeal) {
-            $subtotal     = 0.00;
-            $tiffinCharge = 0.00;
+            // Only 1 meal is complementary (FREE); any extra items beyond 1 are charged normally.
+            $paidQty = max(0, $effectiveQty - 1);
+            $freeItemUnitPrice = (float)($rows[0]['price'] ?? 0.0);
+            $subtotal     = $paidQty > 0 ? round(max(0.0, $subtotal - $freeItemUnitPrice), 2) : 0.00;
+            $tiffinCharge = round($unitTiffinCharge * $paidQty, 2);
+            $totalOrigTiffin = round($unitOrigTiffin * $paidQty, 2);
+        } else {
+            $tiffinCharge = round($unitTiffinCharge * $effectiveQty, 2);
+            $totalOrigTiffin = round($unitOrigTiffin * $effectiveQty, 2);
         }
 
-        $grandTotal  = $subtotal + $deliveryFee + $taxAmount + $tiffinCharge;
+        $grandTotal  = round($subtotal + $deliveryFee + $taxAmount + $tiffinCharge, 2);
 
         return [
             'items'                         => $items,
@@ -121,8 +130,9 @@ if (!function_exists('getCartSummary')) {
             'delivery_fee'                  => number_format($deliveryFee,  2, '.', ''),
             'tax_amount'                    => number_format($taxAmount,    2, '.', ''),
             'grand_total'                   => number_format($grandTotal,   2, '.', ''),
+            'unit_tiffin_charge'            => number_format($unitTiffinCharge, 2, '.', ''),
             'tiffin_charge'                 => number_format($tiffinCharge, 2, '.', ''),
-            'original_tiffin_charge'        => number_format((float)($areaInfo['original_tiffin_charge'] ?? 0.0), 2, '.', ''),
+            'original_tiffin_charge'        => number_format($totalOrigTiffin, 2, '.', ''),
             'discount_percentage'           => (float)($areaInfo['discount_percentage'] ?? 0.0),
             'has_discount'                  => !empty($areaInfo['has_discount']),
             'area_name'                     => $areaName,

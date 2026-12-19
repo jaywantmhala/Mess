@@ -98,7 +98,15 @@ class CartSummary {
         .toList();
     final isComp = json['is_complementary_meal'] == true;
     final parsedTiffin = double.tryParse((json['tiffin_charge'] ?? (isComp ? 0.0 : 50.0)).toString()) ?? 0.0;
-    final tiffinVal = isComp ? 0.0 : (parsedTiffin > 0 ? parsedTiffin : 50.0);
+    final parsedQty = int.tryParse((json['total_quantity'] ?? 0).toString()) ?? 0;
+    final double tiffinVal;
+    if (isComp) {
+      tiffinVal = parsedQty <= 1 ? 0.0 : parsedTiffin;
+    } else {
+      tiffinVal = parsedTiffin > 0
+          ? parsedTiffin
+          : (50.0 * (parsedQty > 0 ? parsedQty : 1));
+    }
     final origVal = double.tryParse((json['original_tiffin_charge'] ?? 0.0).toString()) ?? 0.0;
     final discPct = (origVal > tiffinVal && origVal > 0)
         ? (double.tryParse((json['discount_percentage'] ?? 0.0).toString()) ?? (((origVal - tiffinVal) / origVal) * 100))

@@ -1,8 +1,9 @@
 <?php
 /**
  * subscription_helper.php
- * Shared helpers for subscription plan filtering, +1 complementary meal tracking,
- * and last-meal vendor locking rules.
+ * Shared helpers for subscription plan filtering, complementary meal rules
+ * (30-day plans grant +1 complementary meal; <28-day short trial plans grant 0),
+ * and last-meal vendor locking.
  */
 
 if (!function_exists('ensureComplementaryMealSchema')) {

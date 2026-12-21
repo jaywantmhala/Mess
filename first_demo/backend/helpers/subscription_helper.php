@@ -52,15 +52,25 @@ if (!function_exists('ensureComplementaryMealSchema')) {
 
 if (!function_exists('isExcludedSubscriptionPlan')) {
     /**
-     * Returns true if a plan is the discontinued 15-day/15-meal plan.
+     * Returns true ONLY for the discontinued 15-day plan.
+     * Monthly / 28-31+ day plans with 15 meals/deliveries per month (e.g. 30 days, 15 meals)
+     * are valid monthly plans and must NEVER be excluded.
      */
     function isExcludedSubscriptionPlan(array $plan): bool
     {
+        $duration        = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
         $totalDeliveries = (int)($plan['base_total_deliveries'] ?? $plan['total_deliveries'] ?? 0);
-        if ($totalDeliveries === 15) {
+        $name            = (string)($plan['plan_name'] ?? '');
+
+        if ($duration >= 28) {
+            return false;
+        }
+        if ($duration === 15) {
             return true;
         }
-        $name = (string)($plan['plan_name'] ?? '');
+        if ($duration <= 0 && $totalDeliveries === 15) {
+            return true;
+        }
         return preg_match('/\b15\s*-?\s*day/i', $name) === 1;
     }
 }
@@ -130,10 +140,10 @@ if (!function_exists('isShortTrialPlan')) {
         }
         $duration = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
         if ($duration > 0) {
-            return $duration < 30;
+            return $duration < 28;
         }
         $totalDeliveries = (int)($plan['base_total_deliveries'] ?? $plan['total_deliveries'] ?? 0);
-        if ($totalDeliveries > 0 && $totalDeliveries < 30) {
+        if ($totalDeliveries > 0 && $totalDeliveries < 28) {
             return true;
         }
         $name = (string)($plan['plan_name'] ?? '');
@@ -227,7 +237,7 @@ if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
                 $dur = $planDur > 0 ? $planDur : $spanDays;
                 $name = trim((string)($row['plan_name'] ?? ''));
                 $isShort = ($planDur > 0)
-                    ? ($planDur < 30)
+                    ? ($planDur < 28)
                     : (($spanDays > 0 && $spanDays < 28) || ($spanDays <= 0 && preg_match('/\b(2|3|5|7|10|14|15)\s*-?\s*day/i', $name) === 1));
 
                 if ($isShort) {

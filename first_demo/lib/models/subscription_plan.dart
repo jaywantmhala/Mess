@@ -29,17 +29,21 @@ class SubscriptionPlan {
   final double? distanceKm;
 
   bool get hasDiscount => originalTiffinCharge > tiffinCharge && originalTiffinCharge > 0;
-  bool get isFifteenDayPlan =>
-      totalDeliveries == 15 ||
-      RegExp(r'\b15\s*-?\s*day', caseSensitive: false).hasMatch(planName);
+  bool get isFifteenDayPlan {
+    final effectiveDur = baseDuration > 0 ? baseDuration : duration;
+    if (isCalendarMonthly || effectiveDur >= 28) return false;
+    if (effectiveDur == 15) return true;
+    if (effectiveDur <= 0 && totalDeliveries == 15) return true;
+    return RegExp(r'\b15\s*-?\s*day', caseSensitive: false).hasMatch(planName);
+  }
   bool get isShortTrialPlan {
     if (serverIsShortTrialPlan != null) return serverIsShortTrialPlan!;
-    if (isCalendarMonthly || baseDuration == 30) return false;
     final effectiveBase = baseDuration > 0 ? baseDuration : duration;
+    if (isCalendarMonthly || effectiveBase >= 28) return false;
     if (effectiveBase > 0) {
-      return effectiveBase < 30;
+      return effectiveBase < 28;
     }
-    if (totalDeliveries > 0 && totalDeliveries < 30) {
+    if (totalDeliveries > 0 && totalDeliveries < 28) {
       return true;
     }
     return RegExp(r'\b(2|3|5|7|10|14|15)\s*-?\s*day', caseSensitive: false).hasMatch(planName);

@@ -89,6 +89,7 @@ class SubscriptionPlan {
     final parsedDuration = int.tryParse(json['duration'].toString()) ?? 0;
     final parsedBaseDuration = int.tryParse((json['base_duration'] ?? parsedDuration).toString()) ?? parsedDuration;
     final parsedValidityDays = int.tryParse((json['validity_days'] ?? parsedDuration).toString()) ?? parsedDuration;
+    final defaultComp = (parsedBaseDuration > 0 && parsedBaseDuration < 28) ? 0 : 1;
     return SubscriptionPlan(
       id: int.tryParse(json['id'].toString()) ?? 0,
       subAreaId: int.tryParse(json['sub_area_id'].toString()) ?? 0,
@@ -106,7 +107,7 @@ class SubscriptionPlan {
       originalTiffinCharge: double.tryParse((json['original_tiffin_charge'] ?? 0.0).toString()) ?? 0.0,
       discountPercentage: double.tryParse((json['discount_percentage'] ?? 0.0).toString()) ?? 0.0,
       isActive: int.tryParse(json['is_active'].toString()) == 1 || json['is_active'] == true,
-      complementaryMeals: int.tryParse((json['complementary_meals'] ?? (parsedBaseDuration == 30 ? 0 : 1)).toString()) ?? (parsedBaseDuration == 30 ? 0 : 1),
+      complementaryMeals: int.tryParse((json['complementary_meals'] ?? defaultComp).toString()) ?? defaultComp,
       isEligible: json['is_eligible'] == null
           ? true
           : (json['is_eligible'] == true || json['is_eligible'] == 1 || json['is_eligible'] == '1'),

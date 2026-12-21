@@ -77,7 +77,7 @@ if (!function_exists('isExcludedSubscriptionPlan')) {
 
 if (!function_exists('getEffectivePlanTotalDeliveries')) {
     /**
-     * Returns total deliveries including any complementary meals (0 for 1-month plans, 1 otherwise).
+     * Returns total deliveries including any complementary meals (+1 by default).
      */
     function getEffectivePlanTotalDeliveries(int $baseTotalDeliveries, int $complementaryMeals = 1): int
     {
@@ -88,12 +88,12 @@ if (!function_exists('getEffectivePlanTotalDeliveries')) {
 if (!function_exists('getPlanComplementaryMealCount')) {
     /**
      * Returns complementary meals granted by a plan:
-     * 1-month (30-day calendar) plans get 0 complementary meals;
-     * short-term / other plans get 1 complementary meal.
+     * Short-term trial plans (2 days, 7 days, < 28 days) get 0 complementary meals;
+     * 30-day (monthly) & longer plans get 1 complementary meal.
      */
     function getPlanComplementaryMealCount(array $plan): int
     {
-        if (isCalendarMonthlyPlan($plan)) {
+        if (isShortTrialPlan($plan)) {
             return 0;
         }
         return 1;
@@ -385,22 +385,6 @@ if (!function_exists('resolveComplementaryMealState')) {
 
         if (!$subscription) {
             return $default;
-        }
-
-        // 1-month (30-day calendar) plans never include a complementary meal
-        $planId = (int)($subscription['plan_id'] ?? 0);
-        if ($planId > 0) {
-            $durStmt = $pdo->prepare("SELECT duration FROM plans WHERE id = ? LIMIT 1");
-            $durStmt->execute([$planId]);
-            $planDur = $durStmt->fetchColumn();
-            if ($planDur === false) {
-                $durStmt = $pdo->prepare("SELECT duration FROM subscription_plans WHERE id = ? LIMIT 1");
-                $durStmt->execute([$planId]);
-                $planDur = $durStmt->fetchColumn();
-            }
-            if ((int)$planDur === 30) {
-                return $default;
-            }
         }
 
         $compRemaining = (int)($subscription['complementary_meals_remaining'] ?? 0);

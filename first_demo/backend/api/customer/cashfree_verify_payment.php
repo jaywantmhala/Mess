@@ -132,7 +132,7 @@ try {
     $cancelOld = $pdo->prepare("UPDATE customer_subscriptions SET status = 'EXPIRED' WHERE customer_id = ? AND status = 'ACTIVE'");
     $cancelOld->execute([$customerId]);
 
-    $complementaryMeals  = $plan ? getPlanComplementaryMealCount($plan) : ($duration === 30 ? 0 : 1);
+    $complementaryMeals  = $plan ? getPlanComplementaryMealCount($plan) : (($duration > 0 && $duration < 28) ? 0 : 1);
     $effectiveDeliveries = getEffectivePlanTotalDeliveries($totalDeliveries, $complementaryMeals);
 
     // Insert new customer subscription (complementary meal per plan rules)

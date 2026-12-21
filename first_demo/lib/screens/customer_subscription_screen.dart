@@ -232,7 +232,7 @@ deliveryCharge: 0.0,
 
 isActive: true,
 
-complementaryMeals: 0,
+complementaryMeals: 1,
 
 description: '30 Days Validity',
 

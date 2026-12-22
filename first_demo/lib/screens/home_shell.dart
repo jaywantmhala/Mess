@@ -11,6 +11,8 @@ import '../services/active_order_service.dart';
 import 'order_status_screen.dart';
 import '../models/order.dart';
 import '../services/order_notification_manager.dart';
+import '../services/address_service.dart';
+import 'saved_addresses_screen.dart';
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
 const _kCoralPrimary = Color(0xFFF07070);
@@ -54,9 +56,27 @@ class HomeShellState extends State<HomeShell>
 
   late final List<Widget> _tabs;
 
+  Future<void> _verifyMandatoryAddress() async {
+    final remoteHasAddress = await AddressService.instance.checkHasSavedAddress();
+    if (!mounted) return;
+    if (remoteHasAddress == true) return;
+    if (remoteHasAddress == null &&
+        await AddressService.instance.getAddress() != null) {
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => const SavedAddressesScreen(requireAddress: true),
+      ),
+      (route) => false,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _verifyMandatoryAddress();
     _tabs = [
       HotelLocatorDashboard(isTabActiveListenable: _isHomeTabActive),
       MenuTab(key: _menuTabKey),

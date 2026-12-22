@@ -20,12 +20,16 @@ class CustomerEntryGate extends StatefulWidget {
       return const SavedAddressesScreen(requireAddress: true);
     }
 
-    // Network/API unreachable: honor explicit incomplete-onboarding flag if set.
+    // Network/API unreachable: fail closed unless both cached flag and local
+    // cached address confirm the customer has already completed address setup.
     final cachedHasAddress = await AuthService.instance.getCachedHasSavedAddress();
-    if (cachedHasAddress == false) {
-      return const SavedAddressesScreen(requireAddress: true);
+    if (cachedHasAddress == true) {
+      final cachedAddress = await AddressService.instance.getAddress();
+      if (cachedAddress != null) {
+        return const HomeShell();
+      }
     }
-    return const HomeShell();
+    return const SavedAddressesScreen(requireAddress: true);
   }
 
   @override

@@ -406,9 +406,7 @@ class AuthService {
           final refreshToken = (data['refresh_token'] as String?);
           if (token.isNotEmpty) {
             await _persist(token, customer, refreshToken: refreshToken);
-            if (fullName != null && fullName.trim().isNotEmpty) {
-              await setHasSavedAddress(false);
-            }
+            await setHasSavedAddress(false);
           }
           return OtpVerifyResult(
             success: true,

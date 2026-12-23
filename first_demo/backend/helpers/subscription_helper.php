@@ -66,13 +66,14 @@ if (!function_exists('isExcludedSubscriptionPlan')) {
         if ($duration >= 28) {
             return false;
         }
-        if ($duration === 15) {
+        // Only exclude the legacy discontinued 15-day / 15-meal plan; allow short meal packs (e.g. 2 or 7 meals) with 15-day validity
+        if ($duration === 15 && ($totalDeliveries === 15 || preg_match('/\b15\s*-?\s*day/i', $name) === 1)) {
             return true;
         }
         if ($duration <= 0 && $totalDeliveries === 15) {
             return true;
         }
-        return preg_match('/\b15\s*-?\s*day/i', $name) === 1;
+        return preg_match('/\b15\s*-?\s*day/i', $name) === 1 && ($totalDeliveries === 15 || $duration <= 0);
     }
 }
 
@@ -585,5 +586,213 @@ if (!function_exists('expireOverdueSubscriptionsAndResetPlanCredit')) {
             }
             error_log("expireOverdueSubscriptionsAndResetPlanCredit warning: " . $e->getMessage());
         }
+    }
+}
+
+if (!function_exists('syncUpdatedPlanSubscriptions')) {
+    /**
+     * Extends existing customer_subscriptions when an admin increases a plan's
+     * validity duration (e.g. 2/7 days -> 15 days). Reactivates subscriptions
+     * that expired early under the old duration (while remaining_deliveries > 0
+     * and within the new end_date) and restores any reset plan credits once.
+     */
+    function syncUpdatedPlanSubscriptions(PDO $pdo, array $planIds, int $newDuration): array
+    {
+        $summary = [
+            'extended_active'   => 0,
+            'reactivated'       => 0,
+            'wallets_restored'  => 0,
+        ];
+
+        $planIds = array_values(array_unique(array_filter(array_map('intval', $planIds), static function ($id) {
+            return $id > 0;
+        })));
+        if (empty($planIds) || $newDuration <= 0) {
+            return $summary;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($planIds), '?'));
+        $startedTx = false;
+
+        try {
+            if (!$pdo->inTransaction()) {
+                $pdo->beginTransaction();
+                $startedTx = true;
+            }
+
+            // 1. Extend active or paused subscriptions whose current end_date is shorter than start_date + newDuration
+            $extSql = "
+                UPDATE customer_subscriptions
+                SET end_date = DATE_ADD(start_date, INTERVAL ? DAY),
+                    updated_at = NOW()
+                WHERE plan_id IN ({$placeholders})
+                  AND status IN ('ACTIVE', 'PAUSED')
+                  AND remaining_deliveries > 0
+                  AND start_date IS NOT NULL
+                  AND end_date < DATE_ADD(start_date, INTERVAL ? DAY)
+            ";
+            $extStmt = $pdo->prepare($extSql);
+            $extStmt->execute(array_merge([$newDuration], $planIds, [$newDuration]));
+            $summary['extended_active'] = $extStmt->rowCount();
+
+            // 2. Reactivate subscriptions that expired ONLY because of the older shorter validity
+            //    and have not been superseded by a newer subscription
+            $expSql = "
+                SELECT cs.id, cs.customer_id, cs.start_date, cs.end_date
+                FROM customer_subscriptions cs
+                WHERE cs.plan_id IN ({$placeholders})
+                  AND cs.status = 'EXPIRED'
+                  AND cs.remaining_deliveries > 0
+                  AND cs.start_date IS NOT NULL
+                  AND DATEDIFF(cs.end_date, cs.start_date) < ?
+                  AND DATE_ADD(cs.start_date, INTERVAL ? DAY) >= CURDATE()
+                  AND NOT EXISTS (
+                      SELECT 1 FROM customer_subscriptions cs2
+                      WHERE cs2.customer_id = cs.customer_id
+                        AND cs2.id > cs.id
+                  )
+                FOR UPDATE
+            ";
+            $expStmt = $pdo->prepare($expSql);
+            $expStmt->execute(array_merge($planIds, [$newDuration, $newDuration]));
+            $earlyExpiredRows = $expStmt->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($earlyExpiredRows as $row) {
+                $subId      = (int)$row['id'];
+                $customerId = (int)$row['customer_id'];
+                $startDate  = (string)$row['start_date'];
+
+                $reactUpd = $pdo->prepare("
+                    UPDATE customer_subscriptions
+                    SET status = 'ACTIVE',
+                        end_date = DATE_ADD(start_date, INTERVAL ? DAY),
+                        expiration_timestamp = NULL,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ");
+                $reactUpd->execute([$newDuration, $subId]);
+                $summary['reactivated']++;
+
+                // Restore any wallet credit that was wiped solely due to the premature expiry
+                $resetStmt = $pdo->prepare("
+                    SELECT id, reset_amount
+                    FROM wallet_resets
+                    WHERE customer_id = ?
+                      AND (subscription_id = ? OR subscription_id IS NULL)
+                      AND reason IN ('PLAN_EXPIRED', 'NO_ACTIVE_PLAN_EXPIRED')
+                      AND created_at >= CONCAT(?, ' 00:00:00')
+                      AND reset_amount > 0
+                    ORDER BY id DESC
+                    LIMIT 1
+                ");
+                $resetStmt->execute([$customerId, $subId, $startDate]);
+                $resetRow = $resetStmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($resetRow) {
+                    $resetAmt = round((float)$resetRow['reset_amount'], 2);
+                    if ($resetAmt > 0) {
+                        $wStmt = $pdo->prepare("SELECT wallet_id, balance, COALESCE(plan_credit_balance, 0.00) AS plan_credit_balance FROM wallets WHERE customer_id = ? FOR UPDATE");
+                        $wStmt->execute([$customerId]);
+                        $wRow = $wStmt->fetch(PDO::FETCH_ASSOC);
+
+                        if ($wRow) {
+                            $walletId = (int)$wRow['wallet_id'];
+                            $restoreDesc = "Plan Validity Extended - Restored Credit (Sub #{$subId})";
+
+                            $dupChk = $pdo->prepare("SELECT id FROM wallet_transactions WHERE wallet_id = ? AND description = ? LIMIT 1");
+                            $dupChk->execute([$walletId, $restoreDesc]);
+                            if (!$dupChk->fetch()) {
+                                $newBal = round((float)$wRow['balance'] + $resetAmt, 2);
+                                $newPlanCredit = round((float)$wRow['plan_credit_balance'] + $resetAmt, 2);
+
+                                $pdo->prepare("UPDATE wallets SET balance = ?, plan_credit_balance = ? WHERE wallet_id = ?")
+                                    ->execute([$newBal, $newPlanCredit, $walletId]);
+
+                                $pdo->prepare("
+                                    INSERT INTO wallet_transactions (wallet_id, type, amount, description, balance_after)
+                                    VALUES (?, 'CREDIT', ?, ?, ?)
+                                ")->execute([$walletId, $resetAmt, $restoreDesc, $newBal]);
+
+                                $summary['wallets_restored']++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log("syncUpdatedPlanSubscriptions warning: " . $e->getMessage());
+        }
+
+        return $summary;
+    }
+}
+
+if (!function_exists('syncExtendedShortPlanSubscriptions')) {
+    /**
+     * Catch-up sync for all active short-term plans (< 28 days, e.g. 2/7-meal packs
+     * updated to 15-day validity) so existing subscribers match the plan's duration.
+     * Skips >= 28-day plans so February 28-day calendar plans are never altered.
+     */
+    function syncExtendedShortPlanSubscriptions(PDO $pdo): array
+    {
+        $totals = [
+            'plans_checked'    => 0,
+            'extended_active'  => 0,
+            'reactivated'      => 0,
+            'wallets_restored' => 0,
+        ];
+
+        try {
+            $pStmt = $pdo->query("
+                SELECT id, duration, legacy_plan_id
+                FROM plans
+                WHERE status = 'active' AND duration > 1 AND duration < 28
+            ");
+            $plans = $pStmt ? $pStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+            $handledLegacyIds = [];
+            foreach ($plans as $p) {
+                $ids = [(int)$p['id']];
+                $legId = !empty($p['legacy_plan_id']) ? (int)$p['legacy_plan_id'] : 0;
+                if ($legId > 0) {
+                    $ids[] = $legId;
+                    $handledLegacyIds[$legId] = true;
+                }
+                $totals['plans_checked']++;
+                $res = syncUpdatedPlanSubscriptions($pdo, $ids, (int)$p['duration']);
+                $totals['extended_active']  += $res['extended_active'];
+                $totals['reactivated']      += $res['reactivated'];
+                $totals['wallets_restored'] += $res['wallets_restored'];
+            }
+
+            $spStmt = $pdo->query("
+                SELECT id, duration
+                FROM subscription_plans
+                WHERE is_active = 1 AND duration > 1 AND duration < 28
+            ");
+            $legacyPlans = $spStmt ? $spStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+            foreach ($legacyPlans as $sp) {
+                $spId = (int)$sp['id'];
+                if (!empty($handledLegacyIds[$spId])) {
+                    continue;
+                }
+                $totals['plans_checked']++;
+                $res = syncUpdatedPlanSubscriptions($pdo, [$spId], (int)$sp['duration']);
+                $totals['extended_active']  += $res['extended_active'];
+                $totals['reactivated']      += $res['reactivated'];
+                $totals['wallets_restored'] += $res['wallets_restored'];
+            }
+        } catch (Throwable $e) {
+            error_log("syncExtendedShortPlanSubscriptions warning: " . $e->getMessage());
+        }
+
+        return $totals;
     }
 }

@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/validation.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -232,6 +233,10 @@ try {
         if ($stmt->fetch()) { sendError("Plan '{$planName}' already exists under this Sub Area.", 400); }
 
         if ($id) {
+            $oldDurStmt = $pdo->prepare("SELECT duration FROM subscription_plans WHERE id = ? LIMIT 1");
+            $oldDurStmt->execute([$id]);
+            $oldDur = (int)$oldDurStmt->fetchColumn();
+
             $stmt = $pdo->prepare("
                 UPDATE subscription_plans 
                 SET sub_area_id = :sub_area_id, plan_name = :name, description = :desc, price = :price, 
@@ -254,6 +259,9 @@ try {
                 ':active'      => $isActive,
                 ':id'          => $id
             ]);
+            if ($duration > $oldDur && $oldDur > 0) {
+                syncUpdatedPlanSubscriptions($pdo, [$id], $duration);
+            }
             sendSuccess('Subscription plan updated successfully.', ['id' => $id]);
         } else {
             $stmt = $pdo->prepare("
@@ -438,6 +446,10 @@ try {
                 if (empty($pName)) continue;
 
                 if ($pId) {
+                    $oldDurStmt = $pdo->prepare("SELECT duration FROM subscription_plans WHERE id = ? LIMIT 1");
+                    $oldDurStmt->execute([$pId]);
+                    $oldDur = (int)$oldDurStmt->fetchColumn();
+
                     $stmt = $pdo->prepare("
                         UPDATE subscription_plans 
                         SET sub_area_id = :sub_area_id, plan_name = :name, description = :desc, price = :price, 
@@ -460,6 +472,9 @@ try {
                         ':active'      => $pIsActive,
                         ':id'          => $pId
                     ]);
+                    if ($pDuration > $oldDur && $oldDur > 0) {
+                        syncUpdatedPlanSubscriptions($pdo, [$pId], $pDuration);
+                    }
                     $keepPlanIds[] = $pId;
                 } else {
                     $stmt = $pdo->prepare("

@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/razorpay.php';
 require_once __DIR__ . '/../helpers/response.php';
+require_once __DIR__ . '/../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -1611,6 +1612,9 @@ try {
             'note'   => 'Pass ?sync_rzp=1 to trigger Razorpay external API synchronization.',
         ];
     }
+
+    // Sync existing short-plan subscribers (e.g. 2/7-meal packs extended to 15 days validity)
+    $report['subscription_validity_sync'] = syncExtendedShortPlanSubscriptions($pdo);
 
     $report['summary'] = [
         'total_tables_verified' => count($report['tables_verified']),

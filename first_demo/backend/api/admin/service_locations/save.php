@@ -36,6 +36,7 @@ require_once __DIR__ . '/../../../config/database.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/validation.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
+require_once __DIR__ . '/../../../helpers/subscription_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -274,6 +275,12 @@ try {
         if (empty($pName)) continue;
 
         if ($pId) {
+            $oldPlanStmt = $pdo->prepare("SELECT duration, legacy_plan_id FROM plans WHERE id = ? LIMIT 1");
+            $oldPlanStmt->execute([$pId]);
+            $oldPlanRow = $oldPlanStmt->fetch(PDO::FETCH_ASSOC);
+            $oldDur = $oldPlanRow ? (int)$oldPlanRow['duration'] : 0;
+            $legId  = $oldPlanRow && !empty($oldPlanRow['legacy_plan_id']) ? (int)$oldPlanRow['legacy_plan_id'] : 0;
+
             $updP = $pdo->prepare("
                 UPDATE plans SET
                     service_location_id = :sl_id,
@@ -310,9 +317,6 @@ try {
                 ':sl_id2'        => $serviceLocationId,
             ]);
             // Keep linked legacy subscription_plans duration/deliveries in sync if legacy_plan_id exists
-            $legIdStmt = $pdo->prepare("SELECT legacy_plan_id FROM plans WHERE id = ? LIMIT 1");
-            $legIdStmt->execute([$pId]);
-            $legId = (int)$legIdStmt->fetchColumn();
             if ($legId > 0) {
                 $updLeg = $pdo->prepare("
                     UPDATE subscription_plans SET
@@ -346,6 +350,9 @@ try {
                     ':is_active'     => ($pStatus === 'active') ? 1 : 0,
                     ':leg_id'        => $legId,
                 ]);
+            }
+            if ($pDur > $oldDur && $oldDur > 0) {
+                syncUpdatedPlanSubscriptions($pdo, array_filter([$pId, $legId]), $pDur);
             }
             $keepPlanIds[] = $pId;
         } else {

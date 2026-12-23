@@ -3,8 +3,8 @@
  * Razorpay Configuration and Contact Integration
  */
 
-define('RAZORPAY_KEY_ID',     'rzp_live_TM0oXWEH4xu1NQ');
-define('RAZORPAY_KEY_SECRET', '2MPBgz7jNk1Spez0pTo2f7WQ');
+define('RAZORPAY_KEY_ID',     'rzp_live_UFSGO5IxnjhcsN');
+define('RAZORPAY_KEY_SECRET', 'zkOiz2qIyCDaDTvhaFUBQNY5');
 define('RAZORPAY_BASE_URL',   'https://api.razorpay.com/v1');
 
 /**

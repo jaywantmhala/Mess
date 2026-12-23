@@ -1443,13 +1443,13 @@ try {
             `schedule_hour`            TINYINT UNSIGNED NOT NULL DEFAULT 12,
             `schedule_minute`          TINYINT UNSIGNED NOT NULL DEFAULT 0,
             `schedule_ampm`            VARCHAR(2) NOT NULL DEFAULT 'AM',
-            `schedule_time_24`         VARCHAR(5) NOT NULL DEFAULT '00:00',
+            `schedule_time_24`         VARCHAR(5) NOT NULL DEFAULT '00:05',
             `timezone`                 VARCHAR(50) NOT NULL DEFAULT 'Asia/Kolkata',
             `last_run_cycle`           VARCHAR(50) DEFAULT NULL,
             `last_run_at`              DATETIME DEFAULT NULL,
             `last_run_status`          VARCHAR(50) NOT NULL DEFAULT 'Idle',
             `next_run_at`              DATETIME DEFAULT NULL,
-            `razorpayx_account_number` VARCHAR(100) NOT NULL DEFAULT '2323230074781323',
+            `razorpayx_account_number` VARCHAR(100) NOT NULL DEFAULT '010061900001604',
             `payout_mode`              VARCHAR(20) NOT NULL DEFAULT 'IMPS',
             `payout_purpose`           VARCHAR(50) NOT NULL DEFAULT 'payout',
             `queue_if_low_balance`     TINYINT(1) NOT NULL DEFAULT 1,
@@ -1466,7 +1466,7 @@ try {
                 INSERT INTO `payout_settings` (
                     id, auto_payout_enabled, schedule_hour, schedule_minute, schedule_ampm, schedule_time_24, timezone, razorpayx_account_number
                 ) VALUES (
-                    1, 1, 12, 0, 'AM', '00:00', 'Asia/Kolkata', '2323230074781323'
+                    1, 1, 12, 5, 'AM', '00:05', 'Asia/Kolkata', '010061900001604'
                 )
             ");
         }

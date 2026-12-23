@@ -954,7 +954,7 @@ function getRazorpayXPayout(string $payoutId): array {
  * Fetches all payouts from RazorpayX API:
  * GET https://api.razorpay.com/v1/payouts?account_number={account_number}&count={count}&skip={skip}
  *
- * @param string $accountNumber RazorpayX source account number (e.g. 2323230074781323)
+ * @param string $accountNumber RazorpayX source account number (e.g. 010061900001604)
  * @param int $count Number of records to return (1-100, default 50)
  * @param int $skip Number of records to skip for pagination
  * @return array ['success' => bool, 'count' => int, 'items' => array, 'error' => string|null, 'latency_ms' => float]
@@ -965,7 +965,7 @@ function getRazorpayXPayoutsList(string $accountNumber = '', int $count = 50, in
 
     if (empty($accountNumber)) {
         // Default to configured account number
-        $accountNumber = '2323230074781323';
+        $accountNumber = '010061900001604';
     }
 
     $count = max(1, min(100, $count));
@@ -1024,8 +1024,8 @@ function getRazorpayXPayoutsList(string $accountNumber = '', int $count = 50, in
     $desc = $decoded['error']['description'] ?? $decoded['message'] ?? 'Failed to fetch payouts list from Razorpay';
 
     // If caller provided generic sample 7878780080316316 or invalid account, automatically fallback to real account
-    if ($accountNumber !== '2323230074781323' && (strpos(strtolower($desc), 'invalid') !== false || $httpCode === 400)) {
-        return getRazorpayXPayoutsList('2323230074781323', $count, $skip);
+    if ($accountNumber !== '010061900001604' && (strpos(strtolower($desc), 'invalid') !== false || $httpCode === 400)) {
+        return getRazorpayXPayoutsList('010061900001604', $count, $skip);
     }
 
     return [

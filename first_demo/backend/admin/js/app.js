@@ -10266,7 +10266,7 @@ LIVE WHATSAPP PREVIEW
                             <div style="display: flex; align-items: center; gap: 6px; background: var(--bg-surface); border: 1px solid var(--border-color); padding: 3px 8px; border-radius: 6px;" title="RazorpayX Source Account Number for Live API (curl GET /v1/payouts?account_number=...)">
                                 <i class="fa-solid fa-building-columns" style="color: #2563eb; font-size: 11px;"></i>
                                 <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">Acc:</span>
-                                <input type="text" id="payout-records-account-number" class="form-control" value="2323230074781323" placeholder="7878780080316316" style="width: 140px; height: 28px; font-size: 11px; font-family: monospace; padding: 2px 6px;">
+                                <input type="text" id="payout-records-account-number" class="form-control" value="010061900001604" placeholder="010061900001604" style="width: 140px; height: 28px; font-size: 11px; font-family: monospace; padding: 2px 6px;">
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
@@ -10285,11 +10285,11 @@ LIVE WHATSAPP PREVIEW
                     <div id="payout-records-api-banner" style="display: flex; padding: 10px 16px; background: #eff6ff; border-bottom: 1px solid #bfdbfe; font-size: 12px; color: #1e40af; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <i class="fa-brands fa-razorpay" style="color: #2563eb; font-size: 16px;"></i>
-                            <span>Live Razorpay API: <code id="banner-api-url" style="background: #dbeafe; padding: 2px 6px; border-radius: 4px; font-size: 11px; color: #1d4ed8;">GET https://api.razorpay.com/v1/payouts?account_number=2323230074781323</code></span>
+                            <span>Live Razorpay API: <code id="banner-api-url" style="background: #dbeafe; padding: 2px 6px; border-radius: 4px; font-size: 11px; color: #1d4ed8;">GET https://api.razorpay.com/v1/payouts?account_number=010061900001604</code></span>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span id="banner-api-date-filter" class="badge" style="display: none; background: #4338ca; color: #fff; font-size: 11px; cursor: pointer; align-items: center; gap: 5px;" onclick="app.clearPayoutCalendarFilter(event)" title="Click to clear date filter"></span>
-                            <span id="banner-api-acc" class="badge" style="background: #1e40af; color: #fff; font-size: 11px; font-family: monospace;">Account: 2323230074781323</span>
+                            <span id="banner-api-acc" class="badge" style="background: #1e40af; color: #fff; font-size: 11px; font-family: monospace;">Account: 010061900001604</span>
                             <span id="banner-api-count" class="badge" style="background: #10b981; color: #fff; font-size: 11px;">Live Connected</span>
                         </div>
                     </div>

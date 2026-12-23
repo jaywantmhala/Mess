@@ -12,6 +12,7 @@
  */
 
 require_once __DIR__ . '/../../../config/database.php';
+require_once __DIR__ . '/../../../config/razorpay.php';
 require_once __DIR__ . '/../../../helpers/response.php';
 require_once __DIR__ . '/../../../helpers/validation.php';
 require_once __DIR__ . '/../../../helpers/jwt.php';
@@ -65,9 +66,16 @@ if (!isValidEmail($email)) { sendError('Please enter a valid email address.', 42
 $pdo = getDBConnection();
 
 // Check if vendor exists
-$stmt = $pdo->prepare("SELECT id FROM vendors WHERE id = :id LIMIT 1");
+$stmt = $pdo->prepare("SELECT id, full_name, email, phone, account_number, ifsc_code, account_holder_name, razorpay_contact_id, razorpay_fund_account_id FROM vendors WHERE id = :id LIMIT 1");
 $stmt->execute([':id' => $vendorId]);
-if (!$stmt->fetch()) { sendError('Vendor not found.', 404); }
+$existingVendor = $stmt->fetch(PDO::FETCH_ASSOC);
+if (!$existingVendor) { sendError('Vendor not found.', 404); }
+
+$bankDetailsChanged = (
+    trim((string)($existingVendor['account_number'] ?? '')) !== trim($accountNumber) ||
+    strtoupper(trim((string)($existingVendor['ifsc_code'] ?? ''))) !== $ifscCode ||
+    trim((string)($existingVendor['account_holder_name'] ?? '')) !== trim($accountHolderName)
+);
 
 // Check if email is already taken by another vendor
 $stmt = $pdo->prepare("SELECT id FROM vendors WHERE email = :email AND id != :id LIMIT 1");
@@ -124,6 +132,9 @@ try {
     if (!empty($password)) {
         $fields[] = 'password = :password';
         $params[':password'] = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+    }
+    if ($bankDetailsChanged) {
+        $fields[] = 'razorpay_fund_account_id = NULL';
     }
 
     $sql = "UPDATE vendors SET " . implode(', ', $fields) . " WHERE id = :id";
@@ -208,6 +219,26 @@ try {
     }
 
     $pdo->commit();
+
+    // Best-effort Razorpay Contact/Fund Account sync when bank details are present or updated
+    if (!empty($accountNumber) && !empty($ifscCode) && ($bankDetailsChanged || empty($existingVendor['razorpay_fund_account_id']))) {
+        try {
+            syncVendorRazorpayAccount($pdo, [
+                'id'                       => $vendorId,
+                'full_name'                => $fullName,
+                'email'                    => $email,
+                'phone'                    => $phone,
+                'bank_name'                => $bankName,
+                'account_holder_name'      => $accountHolderName,
+                'account_number'           => $accountNumber,
+                'ifsc_code'                => $ifscCode,
+                'razorpay_contact_id'      => $existingVendor['razorpay_contact_id'] ?? null,
+                'razorpay_fund_account_id' => $bankDetailsChanged ? null : ($existingVendor['razorpay_fund_account_id'] ?? null),
+            ]);
+        } catch (Throwable $rzpErr) {
+            error_log('Admin vendor edit Razorpay sync failed: ' . $rzpErr->getMessage());
+        }
+    }
 
     sendSuccess('Vendor details updated successfully.', [
         'vendor' => [

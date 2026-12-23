@@ -1,0 +1,25 @@
+name: Daily Vendor Auto-Settlement Payouts
+
+on:
+  schedule:
+    # 12:05 AM IST -> 18:35 UTC (plus backup sweeps at 12:20 AM & 12:35 AM IST so GitHub runner delays never miss a cycle;
+    # payout_dispatcher.php uses payout_settings.last_run_cycle + payout_execution_lock to execute strictly ONCE per day)
+    - cron: '35 18 * * *'
+    - cron: '50 18 * * *'
+    - cron: '5 19 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-daily-payouts:
+    name: Trigger Daily Vendor Payout Dispatcher
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Payout Dispatcher Endpoint
+        run: |
+          response=$(curl -sS -w "\nHTTP_STATUS:%{http_code}" -X GET https://hungrilyfoods.com/api/cron/payout-dispatcher)
+          echo "$response"
+          status=$(echo "$response" | awk -F: '/HTTP_STATUS/{print $2}')
+          if [ "$status" != "200" ]; then
+            echo "::error::Payout dispatcher endpoint returned HTTP $status"
+            exit 1
+          fi

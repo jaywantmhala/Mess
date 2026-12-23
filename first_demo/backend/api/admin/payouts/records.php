@@ -48,7 +48,7 @@ try {
     // Determine target RazorpayX account number
     if (empty($accountNumber)) {
         $settings = RazorpayXPayoutService::getSettings($pdo);
-        $accountNumber = $settings['razorpayx_account_number'] ?: '2323230074781323';
+        $accountNumber = $settings['razorpayx_account_number'] ?: '010061900001604';
     }
 
     // 3. Query Razorpay API: GET https://api.razorpay.com/v1/payouts?account_number={account_number}

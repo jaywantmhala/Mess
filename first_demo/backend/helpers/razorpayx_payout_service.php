@@ -29,15 +29,15 @@ class RazorpayXPayoutService {
                     `id`                       INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                     `auto_payout_enabled`      TINYINT(1) NOT NULL DEFAULT 1,
                     `schedule_hour`            TINYINT UNSIGNED NOT NULL DEFAULT 12,
-                    `schedule_minute`          TINYINT UNSIGNED NOT NULL DEFAULT 0,
+                    `schedule_minute`          TINYINT UNSIGNED NOT NULL DEFAULT 5,
                     `schedule_ampm`            VARCHAR(2) NOT NULL DEFAULT 'AM',
-                    `schedule_time_24`         VARCHAR(5) NOT NULL DEFAULT '00:00',
+                    `schedule_time_24`         VARCHAR(5) NOT NULL DEFAULT '00:05',
                     `timezone`                 VARCHAR(50) NOT NULL DEFAULT 'Asia/Kolkata',
                     `last_run_cycle`           VARCHAR(50) DEFAULT NULL,
                     `last_run_at`              DATETIME DEFAULT NULL,
                     `last_run_status`          VARCHAR(50) NOT NULL DEFAULT 'Idle',
                     `next_run_at`              DATETIME DEFAULT NULL,
-                    `razorpayx_account_number` VARCHAR(100) NOT NULL DEFAULT '2323230074781323',
+                    `razorpayx_account_number` VARCHAR(100) NOT NULL DEFAULT '010061900001604',
                     `payout_mode`              VARCHAR(20) NOT NULL DEFAULT 'IMPS',
                     `payout_purpose`           VARCHAR(50) NOT NULL DEFAULT 'payout',
                     `queue_if_low_balance`     TINYINT(1) NOT NULL DEFAULT 1,
@@ -128,15 +128,34 @@ class RazorpayXPayoutService {
             $tz = new DateTimeZone(self::DEFAULT_TIMEZONE);
             $now = new DateTime('now', $tz);
             $next = clone $now;
-            $next->setTime(0, 0, 0);
+            $next->setTime(0, 5, 0);
             if ($next <= $now) $next->modify('+1 day');
 
             $pdo->exec("
                 INSERT INTO `payout_settings` 
-                (id, auto_payout_enabled, schedule_hour, schedule_minute, schedule_ampm, schedule_time_24, timezone, next_run_at)
-                VALUES (1, 1, 12, 0, 'AM', '00:00', 'Asia/Kolkata', '{$next->format('Y-m-d H:i:s')}')
+                (id, auto_payout_enabled, schedule_hour, schedule_minute, schedule_ampm, schedule_time_24, timezone, razorpayx_account_number, next_run_at)
+                VALUES (1, 1, 12, 5, 'AM', '00:05', 'Asia/Kolkata', '010061900001604', '{$next->format('Y-m-d H:i:s')}')
             ");
             return self::getSettings($pdo);
+        }
+
+        // One-time migration from legacy default account / midnight slot to connected account & 12:05 AM IST
+        if (($settings['razorpayx_account_number'] ?? '') === '2323230074781323') {
+            $nextMigrated = self::calculateNextRun(12, 5, 'AM', self::DEFAULT_TIMEZONE, $settings['last_run_cycle'] ?? null);
+            $migStmt = $pdo->prepare("
+                UPDATE `payout_settings`
+                SET razorpayx_account_number = '010061900001604',
+                    schedule_hour = CASE WHEN schedule_time_24 = '00:00' THEN 12 ELSE schedule_hour END,
+                    schedule_minute = CASE WHEN schedule_time_24 = '00:00' THEN 5 ELSE schedule_minute END,
+                    schedule_ampm = CASE WHEN schedule_time_24 = '00:00' THEN 'AM' ELSE schedule_ampm END,
+                    schedule_time_24 = CASE WHEN schedule_time_24 = '00:00' THEN '00:05' ELSE schedule_time_24 END,
+                    next_run_at = CASE WHEN schedule_time_24 = '00:00' THEN :nxt ELSE next_run_at END,
+                    updated_at = NOW()
+                WHERE id = 1
+            ");
+            $migStmt->execute([':nxt' => $nextMigrated['formatted_sql']]);
+            $stmt = $pdo->query("SELECT * FROM `payout_settings` WHERE id = 1 LIMIT 1");
+            $settings = $stmt->fetch(PDO::FETCH_ASSOC) ?: $settings;
         }
 
         // Calculate dynamic next_run_at if past
@@ -182,8 +201,9 @@ class RazorpayXPayoutService {
 
         // Calculate next run
         $nextRun = self::calculateNextRun($hour, $minute, $ampm, $tzName);
+        $accountNumber = isset($input['razorpayx_account_number']) ? trim((string)$input['razorpayx_account_number']) : '';
 
-        $stmt = $pdo->prepare("
+        $sql = "
             UPDATE `payout_settings`
             SET auto_payout_enabled  = :enabled,
                 schedule_hour        = :hour,
@@ -194,10 +214,8 @@ class RazorpayXPayoutService {
                 next_run_at          = :next_run,
                 last_run_cycle       = NULL,
                 updated_at           = NOW()
-            WHERE id = 1
-        ");
-
-        $stmt->execute([
+        ";
+        $params = [
             ':enabled'  => $enabled,
             ':hour'     => $hour,
             ':minute'   => $minute,
@@ -205,7 +223,15 @@ class RazorpayXPayoutService {
             ':time24'   => $time24,
             ':tz'       => $tzName,
             ':next_run' => $nextRun['formatted_sql'],
-        ]);
+        ];
+        if ($accountNumber !== '') {
+            $sql .= ", razorpayx_account_number = :acc";
+            $params[':acc'] = $accountNumber;
+        }
+        $sql .= " WHERE id = 1";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
 
         return self::getSettings($pdo);
     }
@@ -385,12 +411,13 @@ class RazorpayXPayoutService {
             // Unsettled earnings remaining for today
             $unsettledEarnings = max(0, round($todayEarnings - $settledToday, 2));
 
-            // 3. Fetch current wallet balance
+            // 3. Fetch current available wallet balance (no minimum threshold; settles full unpaid balance including carry-over)
             $walletData   = VendorWalletHelper::getBalance($vendorId);
             $totalBalance = (float)($walletData['balance'] ?? 0);
 
-            // Net payable is capped by available wallet balance
-            $netPayable = round(min($unsettledEarnings, $totalBalance), 2);
+            // Net payable equals full available unsettled wallet balance (> 0)
+            $netPayable = round(max(0, $totalBalance), 2);
+            $eligibleEarnings = round(max($todayEarnings, $netPayable), 2);
 
             // Check fund account availability
             $hasFundAccount = !empty($v['razorpay_fund_account_id']);
@@ -407,7 +434,7 @@ class RazorpayXPayoutService {
                     'ifsc_code'                  => $v['ifsc_code'],
                     'razorpay_contact_id'        => $v['razorpay_contact_id'],
                     'razorpay_fund_account_id'   => $v['razorpay_fund_account_id'],
-                    'today_earnings'             => $todayEarnings,
+                    'today_earnings'             => $eligibleEarnings,
                     'settled_today'              => $settledToday,
                     'available_wallet_balance'   => $totalBalance,
                     'net_payable_amount'         => $netPayable,
@@ -496,16 +523,19 @@ class RazorpayXPayoutService {
                      status, failure_reason, failure_code, initiated_at, status_history)
                     VALUES
                     (:run_id, :vendor_id, :cycle, :ref_id, :idem_key,
-                     NULL, '2323230074781323', :earnings, 0,
+                     NULL, :src_acc, :earnings, 0,
                      :net_amt, :amt_paise, 'INR', 'IMPS', 'payout', 1,
                      'failed', :fail_reason, 'INVALID_BANK_DETAILS', NOW(), :history)
                 ");
+                $settingsFail = self::getSettings($pdo);
+                $failSourceAcc = $settingsFail['razorpayx_account_number'] ?: '010061900001604';
                 $insFail->execute([
                     ':run_id'      => $runId,
                     ':vendor_id'   => $vendorId,
                     ':cycle'       => $targetDate,
                     ':ref_id'      => $failRef,
                     ':idem_key'    => $failIdem,
+                    ':src_acc'     => $failSourceAcc,
                     ':earnings'    => $netAmount,
                     ':net_amt'     => $netAmount,
                     ':amt_paise'   => (int)round($netAmount * 100),
@@ -529,7 +559,7 @@ class RazorpayXPayoutService {
 
         // Source account from settings
         $settings = self::getSettings($pdo);
-        $sourceAccount = $settings['razorpayx_account_number'] ?: '2323230074781323';
+        $sourceAccount = $settings['razorpayx_account_number'] ?: '010061900001604';
         $amountPaise = (int)round($netAmount * 100);
 
         // 3. Atomically claim & reserve payout in DB

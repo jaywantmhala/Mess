@@ -56,7 +56,7 @@ try {
 
     $now = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
     $currentTime24   = $now->format('H:i');
-    $scheduledTime24 = $settings['schedule_time_24'] ?: '00:00';
+    $scheduledTime24 = $settings['schedule_time_24'] ?: '00:05';
     $todayDate       = $now->format('Y-m-d');
     $cycleKey        = $todayDate . '@' . $scheduledTime24;
 
@@ -82,20 +82,27 @@ try {
         exit(0);
     }
 
-    // 4. Scheduled time reached! Execute Payout Batch Worker!
-    $log("Scheduled time reached ({$currentTime24} >= {$scheduledTime24} IST). Initiating automated batch worker for {$todayDate} (Cycle: {$cycleKey})...");
+    // For early-morning / midnight runs (00:00 - 05:59 IST), attribute payout_cycle to yesterday's business day
+    $currentHour = (int)$now->format('G');
+    $targetDate = ($currentHour < 6)
+        ? (clone $now)->modify('-1 day')->format('Y-m-d')
+        : $todayDate;
 
-    $result = RazorpayXPayoutService::executePayoutBatch($pdo, 'scheduled', $todayDate, $cycleKey);
+    // 4. Scheduled time reached! Execute Payout Batch Worker!
+    $log("Scheduled time reached ({$currentTime24} >= {$scheduledTime24} IST). Initiating automated batch worker for business date {$targetDate} (Cycle: {$cycleKey})...");
+
+    $result = RazorpayXPayoutService::executePayoutBatch($pdo, 'scheduled', $targetDate, $cycleKey);
 
     $summaryMessage = $result['message'] ?? 'Batch executed.';
     $log("Result: {$summaryMessage}");
 
     if (!$isCli) {
         echo json_encode([
-            'success'  => $result['success'] ?? false,
-            'executed' => true,
-            'cycle'    => $todayCycle,
-            'result'   => $result,
+            'success'     => $result['success'] ?? false,
+            'executed'    => true,
+            'cycle'       => $cycleKey,
+            'target_date' => $targetDate,
+            'result'      => $result,
         ]);
     }
     exit(0);

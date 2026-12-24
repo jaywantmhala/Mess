@@ -31,7 +31,13 @@ try {
         SELECT id, location_name, address, region, country, tiffin_charge, original_tiffin_charge, radius_km
         FROM service_locations
         WHERE status = 'active'
-        ORDER BY id DESC
+          AND TRIM(location_name) != ''
+          AND CHAR_LENGTH(TRIM(location_name)) > 2
+        ORDER BY CASE
+            WHEN LOWER(TRIM(location_name)) = 'pune' THEN 0
+            WHEN LOWER(TRIM(location_name)) = 'ahilyanagar' THEN 1
+            ELSE 2
+        END ASC, location_name ASC
     ");
     $locations = $locStmt ? $locStmt->fetchAll(PDO::FETCH_ASSOC) : [];
 

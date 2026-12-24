@@ -184,7 +184,6 @@ class HotelService {
 
         final plans = list
             .map((item) => SubscriptionPlan.fromJson(item as Map<String, dynamic>))
-            .where((plan) => !plan.isFifteenDayPlan)
             .toList();
         return ServiceablePlansResult(
           serviceable: isServiceable && plans.isNotEmpty,

@@ -53,27 +53,12 @@ if (!function_exists('ensureComplementaryMealSchema')) {
 
 if (!function_exists('isExcludedSubscriptionPlan')) {
     /**
-     * Returns true ONLY for the discontinued 15-day plan.
-     * Monthly / 28-31+ day plans with 15 meals/deliveries per month (e.g. 30 days, 15 meals)
-     * are valid monthly plans and must NEVER be excluded.
+     * Admin status ('active'/'inactive') in service_locations/plans is the single
+     * source of truth for plan visibility. Never silently hide active plans.
      */
     function isExcludedSubscriptionPlan(array $plan): bool
     {
-        $duration        = (int)($plan['base_duration'] ?? $plan['duration'] ?? 0);
-        $totalDeliveries = (int)($plan['base_total_deliveries'] ?? $plan['total_deliveries'] ?? 0);
-        $name            = (string)($plan['plan_name'] ?? '');
-
-        if ($duration >= 28) {
-            return false;
-        }
-        // Only exclude the legacy discontinued 15-day / 15-meal plan; allow short meal packs (e.g. 2 or 7 meals) with 15-day validity
-        if ($duration === 15 && ($totalDeliveries === 15 || preg_match('/\b15\s*-?\s*day/i', $name) === 1)) {
-            return true;
-        }
-        if ($duration <= 0 && $totalDeliveries === 15) {
-            return true;
-        }
-        return preg_match('/\b15\s*-?\s*day/i', $name) === 1 && ($totalDeliveries === 15 || $duration <= 0);
+        return false;
     }
 }
 

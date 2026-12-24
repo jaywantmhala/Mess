@@ -168,7 +168,7 @@ address: fullAddr,
 
 
 
-final visiblePlans = result.plans.where((p) => !p.isFifteenDayPlan).toList();
+final visiblePlans = result.plans;
 if (mounted && visiblePlans.isNotEmpty) {
 
 setState(() {

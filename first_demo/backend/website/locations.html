@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hungrily Expansion Journey – Live &amp; Upcoming Cities</title>
-  <meta name="description" content="Explore Hungrily's city-by-city expansion journey: Unlocked &amp; Live in Ahilyanagar and Pune, with Mumbai, Bengaluru, Nashik, Chhatrapati Sambhajinagar &amp; Nagpur up next." />
+  <meta name="description" content="Explore Hungrily's interactive city-by-city expansion roadmap: Unlocked &amp; Live in Ahilyanagar and Pune, with Mumbai, Bengaluru, Nashik, Chhatrapati Sambhajinagar &amp; Nagpur up next." />
   <link rel="icon" type="image/png" href="assets/hungrily-logo.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -45,6 +45,108 @@
       padding: 20px;
     }
     .hidden-modal { display: none !important; }
+
+    /* Animated road dashes flowing forward */
+    @keyframes roadDashFlow {
+      from { stroke-dashoffset: 56; }
+      to   { stroke-dashoffset: 0; }
+    }
+    .road-dash-animated {
+      stroke-dasharray: 14 14;
+      animation: roadDashFlow 1.4s linear infinite;
+    }
+
+    @keyframes unlockedGlowFlow {
+      0%   { stroke-dashoffset: 120; opacity: 0.7; }
+      50%  { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0.7; }
+    }
+    .road-unlocked-energy {
+      stroke-dasharray: 28 32;
+      animation: unlockedGlowFlow 2.2s linear infinite;
+    }
+
+    /* 3D Map Pin float + shadow pulse */
+    @keyframes pinBob {
+      0%, 100% { transform: translate(-50%, -100%) translateY(0px); }
+      50%      { transform: translate(-50%, -100%) translateY(-7px); }
+    }
+    @keyframes pinShadowPulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.28; }
+      50%      { transform: translate(-50%, -50%) scale(0.8); opacity: 0.16; }
+    }
+    @keyframes rippleRing {
+      0%   { transform: translate(-50%, -50%) scale(0.75); opacity: 0.85; }
+      100% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
+    }
+
+    .map-pin-wrap {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      animation: pinBob 3.2s ease-in-out infinite;
+      cursor: pointer;
+      z-index: 30;
+      transition: filter 0.25s ease, transform 0.25s ease;
+    }
+    .map-pin-wrap:hover {
+      animation-play-state: paused;
+      transform: translate(-50%, -100%) scale(1.12) translateY(-4px);
+      z-index: 40;
+    }
+    .map-pin-shadow {
+      position: absolute;
+      width: 34px;
+      height: 11px;
+      border-radius: 9999px;
+      background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0) 72%);
+      animation: pinShadowPulse 3.2s ease-in-out infinite;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .map-pin-ripple {
+      position: absolute;
+      width: 44px;
+      height: 20px;
+      border-radius: 9999px;
+      border: 2.5px solid #10B981;
+      animation: rippleRing 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      pointer-events: none;
+      z-index: 19;
+    }
+
+    /* Scroll-triggered reveal for milestone cards */
+    .journey-reveal {
+      opacity: 0;
+      transform: translateY(28px) scale(0.97);
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+    .journey-reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .milestone-card-active {
+      box-shadow: 0 22px 45px -12px rgba(255, 107, 0, 0.28) !important;
+      border-color: #FF6B00 !important;
+      transform: translateY(-3px) scale(1.01) !important;
+    }
+
+    /* Subtle dotted map grid backdrop */
+    .map-canvas-bg {
+      background-color: #FAF4EB;
+      background-image:
+        radial-gradient(circle at 20% 18%, rgba(16, 185, 129, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 80% 45%, rgba(255, 107, 0, 0.08) 0%, transparent 42%),
+        radial-gradient(rgba(19, 62, 26, 0.07) 1.2px, transparent 1.2px);
+      background-size: auto, auto, 24px 24px;
+    }
+
+    /* Ambient floating clouds / landmarks */
+    @keyframes driftSlow {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50%      { transform: translateY(-8px) translateX(6px); }
+    }
+    .float-slow { animation: driftSlow 6s ease-in-out infinite; }
   </style>
 </head>
 <body class="bg-[#FAF4EB] text-[#133E1A] font-sans antialiased overflow-x-hidden">
@@ -56,9 +158,10 @@
         <img src="assets/hungrily-logo.png" alt="Hungrily Logo" style="width: 48px; height: 48px;" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain drop-shadow-sm shrink-0" />
       </a>
 
-      <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-[#133E1A]">
+      <nav class="hidden md:flex items-center gap-5 text-sm font-semibold text-[#133E1A] whitespace-nowrap">
         <a href="index.html#home" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Home</a>
-        <a href="index.html#about-us" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">About Us</a>
+        <a href="index.html#tiffin-plans" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Pricing Plans</a>
+        <a href="index.html#upcoming-launches" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Upcoming</a>
         <a href="locations.html" class="relative py-1 text-[#133E1A] font-bold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2.5px] after:bg-[#FF6B00] after:rounded-full no-underline">Locations</a>
         <a href="careers.html" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Careers</a>
         <a href="vendor.html" class="py-1 text-[#FF6B00] font-extrabold hover:text-[#E05D00] transition-colors no-underline flex items-center gap-1">
@@ -82,6 +185,9 @@
       <a href="index.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
         <span>Home</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
+      <a href="index.html#tiffin-plans" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Pricing Plans</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
       <a href="locations.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base border-b border-[#133E1A]/10 no-underline">
         <span>Locations Journey</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
@@ -99,25 +205,25 @@
 
   <main>
     <!-- HERO -->
-    <section class="pt-28 sm:pt-32 pb-12 bg-gradient-to-b from-[#FAF4EB] to-[#F4ECD9]">
+    <section class="pt-28 sm:pt-32 pb-10 bg-gradient-to-b from-[#FAF4EB] via-[#F6EFE0] to-[#F4ECD9] border-b border-[#133E1A]/10">
       <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
           <div class="max-w-2xl">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-600/12 border border-emerald-600/25 text-emerald-800 text-xs font-extrabold uppercase tracking-wider mb-4">
-              <i data-lucide="compass" class="w-4 h-4"></i>
-              <span>Expansion Roadmap &bull; City Journey</span>
+              <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+              <span>Interactive Expansion Highway &bull; Live Roadmap</span>
             </div>
             <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl font-extrabold text-[#133E1A] leading-[1.08] mb-4">
-              Every City Is a <span class="text-[#FF6B00]">New Milestone</span>
+              Follow Our <span class="text-[#FF6B00]">City-by-City</span> Road
             </h1>
             <p class="text-base sm:text-lg text-[#133E1A]/80 font-medium leading-relaxed">
-              We started in <strong>Ahilyanagar</strong>, unlocked <strong>Pune</strong>, and are now preparing to unlock <strong>Mumbai</strong>, <strong>Bengaluru</strong>, and upcoming hubs across India. See what's live today and what's next on our journey map.
+              Starting from <strong>Ahilyanagar</strong>, accelerating across <strong>Pune</strong>, and cruising toward <strong>Mumbai</strong>, <strong>Bengaluru</strong>, and hubs across India. Tap any pin along the highway to explore zones or join the unlock list.
             </p>
           </div>
 
           <!-- Status Counters -->
           <div class="grid grid-cols-2 gap-4 shrink-0">
-            <div class="bg-white rounded-2xl p-5 border-2 border-emerald-500/40 shadow-sm">
+            <div class="bg-white rounded-2xl p-5 border-2 border-emerald-500/45 shadow-md">
               <div class="flex items-center gap-2 text-emerald-700 text-xs font-extrabold uppercase">
                 <i data-lucide="unlock" class="w-4 h-4"></i>
                 <span>Unlocked Now</span>
@@ -125,10 +231,10 @@
               <div class="text-3xl font-black text-[#133E1A] mt-1">2 Cities</div>
               <div class="text-xs font-semibold text-[#133E1A]/65 mt-0.5">Ahilyanagar &amp; Pune</div>
             </div>
-            <div class="bg-white/85 rounded-2xl p-5 border-2 border-dashed border-[#133E1A]/20 shadow-sm">
+            <div class="bg-white/90 rounded-2xl p-5 border-2 border-dashed border-[#FF6B00]/45 shadow-sm">
               <div class="flex items-center gap-2 text-[#FF6B00] text-xs font-extrabold uppercase">
                 <i data-lucide="lock" class="w-4 h-4"></i>
-                <span>Locked / Next</span>
+                <span>Next On Route</span>
               </div>
               <div class="text-3xl font-black text-[#133E1A] mt-1">5 Cities</div>
               <div class="text-xs font-semibold text-[#133E1A]/65 mt-0.5">Mumbai, Bengaluru &amp; more</div>
@@ -136,23 +242,209 @@
           </div>
         </div>
 
-        <!-- Journey Filter Bar -->
-        <div class="flex flex-wrap items-center gap-2.5 mt-9">
-          <button data-loc-filter="all" onclick="setJourneyFilter('all')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-[#133E1A] text-white border-0 cursor-pointer">Full Journey (7)</button>
-          <button data-loc-filter="unlocked" onclick="setJourneyFilter('unlocked')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-emerald-800 border border-emerald-500/30 cursor-pointer flex items-center gap-1.5">
-            <i data-lucide="unlock" class="w-3.5 h-3.5"></i> Unlocked &amp; Live (2)
-          </button>
-          <button data-loc-filter="locked" onclick="setJourneyFilter('locked')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-[#133E1A]/80 border border-[#133E1A]/15 cursor-pointer flex items-center gap-1.5">
-            <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i> Locked / Upcoming (5)
-          </button>
+        <!-- Journey Filter Bar + Legend -->
+        <div class="flex flex-wrap items-center justify-between gap-4 mt-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button data-loc-filter="all" onclick="setJourneyFilter('all')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-[#133E1A] text-white border-0 cursor-pointer shadow-sm">Full Highway (7)</button>
+            <button data-loc-filter="unlocked" onclick="setJourneyFilter('unlocked')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-emerald-800 border border-emerald-500/30 cursor-pointer flex items-center gap-1.5">
+              <i data-lucide="unlock" class="w-3.5 h-3.5"></i> Unlocked &amp; Live (2)
+            </button>
+            <button data-loc-filter="locked" onclick="setJourneyFilter('locked')" class="loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-[#133E1A]/80 border border-[#133E1A]/15 cursor-pointer flex items-center gap-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i> Upcoming Stops (5)
+            </button>
+          </div>
+
+          <div class="flex items-center gap-4 text-xs font-bold text-[#133E1A]/75 bg-white/80 px-4 py-2 rounded-full border border-[#133E1A]/10">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#10B981] inline-block shadow-xs"></span> Live City</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#FF6B00] inline-block shadow-xs"></span> Active Launch Hub</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#2563EB] inline-block shadow-xs"></span> Upcoming Stop</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- JOURNEY TIMELINE -->
-    <section class="py-12 sm:py-16 bg-[#FAF4EB]">
-      <div class="max-w-[1040px] mx-auto px-6 lg:px-10">
-        <div id="journey-timeline" class="relative space-y-6"></div>
+    <!-- ANIMATED WINDING ROAD MAP JOURNEY -->
+    <section class="py-10 sm:py-16 map-canvas-bg relative overflow-hidden">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 relative">
+
+        <!-- Desktop Winding S-Curve Highway View (>= lg / 1024px) -->
+        <div id="desktop-road-wrapper" class="hidden lg:block relative mx-auto" style="width: 1100px; max-width: 100%; height: 1760px;">
+          <!-- Ambient decorative floating hub tags -->
+          <div class="absolute top-1 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-white/95 border border-[#133E1A]/15 text-xs font-extrabold text-[#133E1A] shadow-sm float-slow pointer-events-none z-20">
+            🚩 START LINE &bull; MAHARASHTRA
+          </div>
+          <div class="absolute top-12 right-12 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-700 shadow-sm float-slow pointer-events-none z-10" style="animation-delay: 1.5s;">
+            🛵 Live Tiffins Delivering Now
+          </div>
+
+          <!-- SVG Winding S-Curve Road -->
+          <svg id="desktop-road-svg" viewBox="0 0 1100 1760" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-0">
+            <defs>
+              <linearGradient id="roadAsphaltGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#DCE5EE" />
+                <stop offset="35%" stop-color="#E5ECF3" />
+                <stop offset="100%" stop-color="#EDF2F7" />
+              </linearGradient>
+              <linearGradient id="unlockedRoadGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#10B981" />
+                <stop offset="100%" stop-color="#FF6B00" />
+              </linearGradient>
+              <filter id="roadDropShadow" x="-10%" y="-2%" width="120%" height="104%">
+                <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#133E1A" flood-opacity="0.10" />
+              </filter>
+              <filter id="greenGlow" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="6" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Road Outer Shadow & Shoulder -->
+            <path
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390
+                 C 671 502, 429 503, 429 615
+                 C 429 727, 671 728, 671 840
+                 C 671 952, 429 953, 429 1065
+                 C 429 1177, 671 1178, 671 1290
+                 C 671 1402, 429 1403, 429 1515
+                 C 429 1605, 550 1625, 550 1705"
+              fill="none"
+              stroke="#94A3B8"
+              stroke-width="88"
+              stroke-linecap="round"
+              filter="url(#roadDropShadow)"
+            />
+
+            <!-- Road Surface Fill -->
+            <path
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390
+                 C 671 502, 429 503, 429 615
+                 C 429 727, 671 728, 671 840
+                 C 671 952, 429 953, 429 1065
+                 C 429 1177, 671 1178, 671 1290
+                 C 671 1402, 429 1403, 429 1515
+                 C 429 1605, 550 1625, 550 1705"
+              fill="none"
+              stroke="url(#roadAsphaltGrad)"
+              stroke-width="76"
+              stroke-linecap="round"
+            />
+
+            <!-- Crisp Inner Curbs -->
+            <path
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390
+                 C 671 502, 429 503, 429 615
+                 C 429 727, 671 728, 671 840
+                 C 671 952, 429 953, 429 1065
+                 C 429 1177, 671 1178, 671 1290
+                 C 671 1402, 429 1403, 429 1515
+                 C 429 1605, 550 1625, 550 1705"
+              fill="none"
+              stroke="#FFFFFF"
+              stroke-width="64"
+              stroke-linecap="round"
+              opacity="0.55"
+            />
+            <path
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390
+                 C 671 502, 429 503, 429 615
+                 C 429 727, 671 728, 671 840
+                 C 671 952, 429 953, 429 1065
+                 C 429 1177, 671 1178, 671 1290
+                 C 671 1402, 429 1403, 429 1515
+                 C 429 1605, 550 1625, 550 1705"
+              fill="none"
+              stroke="#CBD5E1"
+              stroke-width="58"
+              stroke-linecap="round"
+              opacity="0.35"
+            />
+
+            <!-- Animated Center Dashes (Full Highway) -->
+            <path
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390
+                 C 671 502, 429 503, 429 615
+                 C 429 727, 671 728, 671 840
+                 C 671 952, 429 953, 429 1065
+                 C 429 1177, 671 1178, 671 1290
+                 C 671 1402, 429 1403, 429 1515
+                 C 429 1605, 550 1625, 550 1705"
+              fill="none"
+              stroke="#475569"
+              stroke-width="4"
+              stroke-linecap="round"
+              class="road-dash-animated"
+              opacity="0.7"
+            />
+
+            <!-- Unlocked Highlighted Route (Ahilyanagar -> Pune) -->
+            <path
+              id="unlocked-route-path"
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390"
+              fill="none"
+              stroke="url(#unlockedRoadGrad)"
+              stroke-width="10"
+              stroke-linecap="round"
+              filter="url(#greenGlow)"
+              opacity="0.9"
+            />
+            <path
+              d="M 550 30
+                 C 550 92, 429 98, 429 165
+                 C 429 277, 671 278, 671 390"
+              fill="none"
+              stroke="#FFFFFF"
+              stroke-width="4"
+              stroke-linecap="round"
+              class="road-unlocked-energy"
+            />
+
+            <!-- Moving Rider Pulse Dot Gliding Between Live Hubs -->
+            <circle r="9" fill="#FF6B00" stroke="#FFFFFF" stroke-width="3" filter="url(#greenGlow)">
+              <animateMotion dur="5s" repeatCount="indefinite" rotate="auto">
+                <mpath href="#unlocked-route-path" />
+              </animateMotion>
+            </circle>
+          </svg>
+
+          <!-- Dynamic Pins + Cards injected here for Desktop -->
+          <div id="desktop-road-nodes" class="relative w-full h-full"></div>
+
+          <!-- Horizon Finish Marker -->
+          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+            <div class="px-5 py-2.5 rounded-full bg-[#133E1A] text-white text-xs font-extrabold uppercase tracking-wider shadow-xl border-2 border-[#FF6B00] flex items-center gap-2">
+              <i data-lucide="flag" class="w-4 h-4 text-[#FF6B00]"></i>
+              <span>Expanding Pan-India &bull; Your City Next</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile & Tablet Responsive Winding Road (< 1024px) -->
+        <div id="mobile-road-container" class="lg:hidden relative pl-12 sm:pl-16 space-y-6">
+          <!-- Continuous animated road ribbon on the left -->
+          <div class="absolute left-4 sm:left-6 top-2 bottom-4 w-7 sm:w-8 rounded-full bg-[#DCE5EE] border-2 border-[#94A3B8]/60 shadow-inner overflow-hidden pointer-events-none">
+            <div class="w-full h-[32%] bg-gradient-to-b from-emerald-500/35 to-[#FF6B00]/30"></div>
+            <svg class="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+              <line x1="50%" y1="0" x2="50%" y2="100%" stroke="#475569" stroke-width="3" class="road-dash-animated" />
+            </svg>
+          </div>
+          <div id="mobile-road-nodes" class="space-y-6 relative"></div>
+        </div>
+
       </div>
     </section>
 
@@ -182,6 +474,7 @@
       <div>© 2025 Hungrily – Meals on Wheels. All rights reserved. <span class="text-amber-200 font-semibold">Developed by zenqubesolutions</span></div>
       <div class="flex items-center gap-5 flex-wrap justify-center font-semibold text-white/80">
         <a href="index.html" class="hover:text-white no-underline">Home</a>
+        <a href="index.html#tiffin-plans" class="hover:text-white no-underline">Pricing Plans</a>
         <a href="locations.html" class="text-amber-300 no-underline">Locations</a>
         <a href="careers.html" class="hover:text-white no-underline">Careers</a>
         <a href="vendor.html" class="hover:text-white no-underline">Vendor Partner</a>
@@ -246,6 +539,12 @@
     const JOURNEY_CITIES = [
       {
         step: '01',
+        pinLabel: 'Start',
+        pinColor: '#10B981',
+        pinDark: '#047857',
+        side: 'left',
+        xPct: 39,
+        yPx: 165,
         name: 'Ahilyanagar (Ahmednagar)',
         state: 'Maharashtra',
         unlocked: true,
@@ -260,6 +559,12 @@
       },
       {
         step: '02',
+        pinLabel: 'Live Hub',
+        pinColor: '#FF6B00',
+        pinDark: '#C2410C',
+        side: 'right',
+        xPct: 61,
+        yPx: 390,
         name: 'Pune',
         state: 'Maharashtra',
         unlocked: true,
@@ -274,6 +579,12 @@
       },
       {
         step: '03',
+        pinLabel: 'Milestone 1',
+        pinColor: '#2563EB',
+        pinDark: '#1D4ED8',
+        side: 'left',
+        xPct: 39,
+        yPx: 615,
         name: 'Mumbai',
         state: 'Maharashtra',
         unlocked: false,
@@ -286,6 +597,12 @@
       },
       {
         step: '04',
+        pinLabel: 'Stop 2',
+        pinColor: '#EAB308',
+        pinDark: '#A16207',
+        side: 'right',
+        xPct: 61,
+        yPx: 840,
         name: 'Bengaluru',
         state: 'Karnataka',
         unlocked: false,
@@ -298,6 +615,12 @@
       },
       {
         step: '05',
+        pinLabel: 'Stop 3',
+        pinColor: '#EF4444',
+        pinDark: '#B91C1C',
+        side: 'left',
+        xPct: 39,
+        yPx: 1065,
         name: 'Nashik',
         state: 'Maharashtra',
         unlocked: false,
@@ -310,6 +633,12 @@
       },
       {
         step: '06',
+        pinLabel: 'Stop 4',
+        pinColor: '#0D9488',
+        pinDark: '#0F766E',
+        side: 'right',
+        xPct: 61,
+        yPx: 1290,
         name: 'Chhatrapati Sambhajinagar',
         state: 'Maharashtra',
         unlocked: false,
@@ -322,6 +651,12 @@
       },
       {
         step: '07',
+        pinLabel: 'Stop 5',
+        pinColor: '#7C3AED',
+        pinDark: '#5B21B6',
+        side: 'left',
+        xPct: 39,
+        yPx: 1515,
         name: 'Nagpur',
         state: 'Maharashtra',
         unlocked: false,
@@ -340,124 +675,195 @@
       document.getElementById('mobile-drawer').classList.toggle('hidden');
     }
 
+    function createTeardropPinSvg(color, darkColor, stepText, unlocked) {
+      return `
+        <svg width="54" height="68" viewBox="0 0 54 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-xl">
+          <defs>
+            <linearGradient id="pinGrad-${stepText}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${color}" />
+              <stop offset="100%" stop-color="${darkColor}" />
+            </linearGradient>
+          </defs>
+          <path d="M27 3C13.745 3 3 13.745 3 27C3 43.8 27 65 27 65C27 65 51 43.8 51 27C51 13.745 40.255 3 27 3Z"
+                fill="url(#pinGrad-${stepText})" stroke="#FFFFFF" stroke-width="3" />
+          <circle cx="27" cy="26" r="13.5" fill="#FFFFFF" />
+          <text x="27" y="30" text-anchor="middle" font-family="Satoshi, sans-serif" font-size="11.5" font-weight="900" fill="${darkColor}">${stepText}</text>
+          ${unlocked
+            ? '<circle cx="43" cy="11" r="6" fill="#10B981" stroke="#FFFFFF" stroke-width="2" />'
+            : '<circle cx="43" cy="11" r="6" fill="#133E1A" stroke="#FFFFFF" stroke-width="2" />'}
+        </svg>
+      `;
+    }
+
+    function highlightCityNode(stepId) {
+      document.querySelectorAll('[data-card-step]').forEach(el => {
+        el.classList.remove('milestone-card-active');
+      });
+      const target = document.querySelector(`[data-card-step="${stepId}"]`);
+      if (target) {
+        target.classList.add('milestone-card-active');
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
     function setJourneyFilter(filter) {
       activeFilter = filter;
       document.querySelectorAll('.loc-filter-btn').forEach(btn => {
         const isCurrent = btn.getAttribute('data-loc-filter') === filter;
         btn.className = isCurrent
-          ? 'loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-[#133E1A] text-white border-0 cursor-pointer flex items-center gap-1.5'
+          ? 'loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-[#133E1A] text-white border-0 cursor-pointer shadow-sm flex items-center gap-1.5'
           : 'loc-filter-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-[#133E1A]/80 border border-[#133E1A]/15 cursor-pointer flex items-center gap-1.5';
       });
       renderJourney();
     }
 
+    function buildCardInner(c) {
+      const zonesHtml = c.zones.slice(0, 5).map(z =>
+        `<span class="px-2.5 py-0.5 rounded-full bg-[#FAF4EB] border border-[#133E1A]/12 text-[11px] font-bold text-[#133E1A]">${z}</span>`
+      ).join('');
+
+      if (c.unlocked) {
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">${c.chapter}</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+              <span>UNLOCKED</span>
+            </span>
+          </div>
+          <h2 class="font-serif text-xl sm:text-2xl font-extrabold text-[#133E1A] leading-tight">
+            ${c.name} <span class="text-xs font-bold text-[#133E1A]/50">(${c.state})</span>
+          </h2>
+          <p class="text-xs font-bold text-[#FF6B00] mt-1 mb-1.5">${c.headline}</p>
+          <p class="text-xs text-[#133E1A]/80 leading-relaxed mb-3">${c.description}</p>
+          <div class="flex flex-wrap gap-1.5 mb-3">${zonesHtml}</div>
+          <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-[#133E1A]/10">
+            <a href="${c.actionHref}" class="px-4 py-2 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-xs rounded-full no-underline inline-flex items-center gap-1.5 shadow-sm">
+              <span>${c.actionLabel}</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </a>
+            <a href="vendor.html" class="px-3 py-2 bg-[#133E1A]/8 hover:bg-[#133E1A]/15 text-[#133E1A] font-bold text-xs rounded-full no-underline">Partner Mess</a>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-[#133E1A]/55">Step ${c.step} &bull; ${c.chapter}</span>
+          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#133E1A]/10 text-[#133E1A]/80 text-[11px] font-extrabold">
+            <i data-lucide="lock" class="w-3 h-3 text-[#FF6B00]"></i>
+            <span>UPCOMING</span>
+          </span>
+        </div>
+        <h2 class="font-serif text-xl sm:text-2xl font-extrabold text-[#133E1A] leading-tight">
+          ${c.name} <span class="text-xs font-bold text-[#133E1A]/50">(${c.state})</span>
+        </h2>
+        <p class="text-xs font-bold text-[#FF6B00] mt-1 mb-1.5">${c.headline}</p>
+        <p class="text-xs text-[#133E1A]/75 leading-relaxed mb-3">${c.description}</p>
+        <div class="flex flex-wrap gap-1.5 mb-3">${zonesHtml}</div>
+        <div class="mb-3">
+          <div class="flex justify-between text-[11px] font-extrabold text-[#133E1A]/70 mb-1">
+            <span>${c.readinessLabel}</span>
+            <span>${c.readiness}%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[#133E1A]/10 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700" style="width: ${c.readiness}%; background: ${c.pinColor};"></div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-[#133E1A]/10">
+          <span class="text-[11px] font-semibold text-[#133E1A]/60">Pre-launch waitlist open</span>
+          <button onclick="openWaitlistModal('${c.name}')" class="px-4 py-2 bg-[#133E1A] hover:bg-[#FF6B00] text-white font-extrabold text-xs rounded-full border-0 cursor-pointer transition-colors inline-flex items-center gap-1.5">
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+            <span>Notify Me</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function observeReveals() {
+      const els = document.querySelectorAll('.journey-reveal');
+      if (!('IntersectionObserver' in window)) {
+        els.forEach(el => el.classList.add('is-visible'));
+        return;
+      }
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      els.forEach(el => io.observe(el));
+    }
+
     function renderJourney() {
-      const container = document.getElementById('journey-timeline');
-      const items = JOURNEY_CITIES.filter(c => {
+      const desktopNodes = document.getElementById('desktop-road-nodes');
+      const mobileNodes  = document.getElementById('mobile-road-nodes');
+
+      const filteredCities = JOURNEY_CITIES.filter(c => {
         if (activeFilter === 'unlocked') return c.unlocked;
         if (activeFilter === 'locked') return !c.unlocked;
         return true;
       });
 
-      let dividerInserted = false;
-      container.innerHTML = items.map((c, idx) => {
-        const showDivider = activeFilter === 'all' && !c.unlocked && !dividerInserted;
-        if (showDivider) dividerInserted = true;
+      // Desktop renders along the full winding road (dimming non-matching when filtered, or showing all cleanly)
+      desktopNodes.innerHTML = JOURNEY_CITIES.map((c, idx) => {
+        const matchesFilter = activeFilter === 'all' || (activeFilter === 'unlocked' ? c.unlocked : !c.unlocked);
+        const dimClass = matchesFilter ? 'opacity-100' : 'opacity-25 pointer-events-none grayscale';
+        const isLeft = c.side === 'left';
+        const cardStyle = isLeft
+          ? `left: 0; top: ${c.yPx - 105}px; width: 34.5%;`
+          : `right: 0; top: ${c.yPx - 105}px; width: 34.5%;`;
+        const labelPos = isLeft
+          ? `left: ${c.xPct + 3.2}%; top: ${c.yPx - 36}px;`
+          : `left: ${c.xPct - 3.2}%; transform: translateX(-100%); top: ${c.yPx - 36}px;`;
+        const connectorStyle = isLeft
+          ? `left: 34.5%; width: ${c.xPct - 34.5}%; top: ${c.yPx - 6}px;`
+          : `left: ${c.xPct}%; width: ${65.5 - c.xPct}%; top: ${c.yPx - 6}px;`;
 
-        const dividerHtml = showDivider ? `
-          <div class="flex items-center gap-4 py-3">
-            <div class="h-px flex-1 border-t-2 border-dashed border-[#133E1A]/20"></div>
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#133E1A] text-white text-xs font-extrabold uppercase tracking-wider shadow">
-              <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
-              <span>Upcoming Locked Milestones</span>
-            </div>
-            <div class="h-px flex-1 border-t-2 border-dashed border-[#133E1A]/20"></div>
-          </div>
-        ` : '';
+        return `
+          <div class="transition-opacity duration-300 ${dimClass}">
+            <!-- Pin Ground Shadow & Ripple -->
+            <div class="map-pin-shadow" style="left: ${c.xPct}%; top: ${c.yPx}px; animation-delay: ${idx * 0.28}s;"></div>
+            ${c.unlocked ? `<div class="map-pin-ripple" style="left: ${c.xPct}%; top: ${c.yPx}px; border-color: ${c.pinColor}; animation-delay: ${idx * 0.4}s;"></div>` : ''}
 
-        if (c.unlocked) {
-          return dividerHtml + `
-            <div class="relative flex gap-4 sm:gap-6 items-stretch">
-              <div class="flex flex-col items-center">
-                <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-black text-base flex items-center justify-center shadow-lg shrink-0 border-4 border-white">
-                  ${c.step}
-                </div>
-                ${idx < items.length - 1 ? '<div class="w-1 flex-1 bg-gradient-to-b from-emerald-500 to-emerald-200 rounded-full my-1.5"></div>' : ''}
-              </div>
-              <div class="flex-1 bg-white rounded-3xl p-6 sm:p-7 border-2 border-emerald-500/45 shadow-md">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">${c.chapter}</span>
-                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                    <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                    <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
-                    <span>UNLOCKED &bull; LIVE</span>
-                  </span>
-                </div>
-                <h2 class="font-serif text-2xl sm:text-3xl font-extrabold text-[#133E1A]">${c.name} <span class="text-sm font-bold text-[#133E1A]/55">(${c.state})</span></h2>
-                <p class="text-xs sm:text-sm font-bold text-[#FF6B00] mt-1 mb-2">${c.headline}</p>
-                <p class="text-xs sm:text-sm text-[#133E1A]/80 leading-relaxed mb-4">${c.description}</p>
-                <div class="flex flex-wrap gap-2 mb-5">
-                  ${c.zones.map(z => `<span class="px-3 py-1 rounded-full bg-[#FAF4EB] border border-[#133E1A]/12 text-xs font-bold text-[#133E1A]">${z}</span>`).join('')}
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#133E1A]/10">
-                  <span class="text-xs font-extrabold text-emerald-700">${c.readinessLabel}</span>
-                  <div class="flex gap-2.5 flex-wrap">
-                    <a href="${c.actionHref}" class="px-5 py-2.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-xs rounded-full no-underline flex items-center gap-1.5">
-                      <span>${c.actionLabel}</span>
-                      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                    </a>
-                    <a href="vendor.html" class="px-4 py-2.5 bg-[#133E1A]/8 hover:bg-[#133E1A]/15 text-[#133E1A] font-bold text-xs rounded-full no-underline">Partner Kitchen</a>
-                  </div>
-                </div>
-              </div>
+            <!-- Animated 3D Teardrop Map Pin on the Winding Road -->
+            <div onclick="highlightCityNode('${c.step}')" title="${c.name}" class="map-pin-wrap" style="left: ${c.xPct}%; top: ${c.yPx}px; animation-delay: ${idx * 0.28}s;">
+              ${createTeardropPinSvg(c.pinColor, c.pinDark, c.step, c.unlocked)}
             </div>
-          `;
-        }
 
-        return dividerHtml + `
-          <div class="relative flex gap-4 sm:gap-6 items-stretch">
-            <div class="flex flex-col items-center">
-              <div class="w-12 h-12 rounded-2xl bg-[#E7DFD1] text-[#133E1A]/65 font-black text-base flex items-center justify-center shadow-sm shrink-0 border-4 border-[#FAF4EB]">
-                <i data-lucide="lock" class="w-5 h-5"></i>
-              </div>
-              ${idx < items.length - 1 ? '<div class="w-0.5 flex-1 border-l-2 border-dashed border-[#133E1A]/20 my-1.5"></div>' : ''}
+            <!-- Road Tag Label next to Pin -->
+            <div class="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 shadow-sm border border-[#133E1A]/10 text-[11px] font-extrabold text-[#133E1A] pointer-events-none z-25 absolute" style="${labelPos}">
+              <span class="w-2 h-2 rounded-full" style="background: ${c.pinColor};"></span>
+              <span>${c.pinLabel}</span>
             </div>
-            <div class="flex-1 bg-white/75 rounded-3xl p-6 sm:p-7 border-2 border-dashed border-[#133E1A]/20 shadow-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <span class="text-xs font-extrabold uppercase tracking-wider text-[#133E1A]/55">Step ${c.step} &bull; ${c.chapter}</span>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#133E1A]/10 text-[#133E1A]/75 text-xs font-extrabold">
-                  <i data-lucide="lock" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
-                  <span>LOCKED &bull; UPCOMING</span>
-                </span>
-              </div>
-              <h2 class="font-serif text-2xl sm:text-3xl font-extrabold text-[#133E1A]/90">${c.name} <span class="text-sm font-bold text-[#133E1A]/50">(${c.state})</span></h2>
-              <p class="text-xs sm:text-sm font-bold text-[#FF6B00]/90 mt-1 mb-2">${c.headline}</p>
-              <p class="text-xs sm:text-sm text-[#133E1A]/70 leading-relaxed mb-4">${c.description}</p>
-              <div class="flex flex-wrap gap-2 mb-4">
-                ${c.zones.map(z => `<span class="px-3 py-1 rounded-full bg-[#FAF4EB]/80 border border-[#133E1A]/10 text-xs font-semibold text-[#133E1A]/70">${z}</span>`).join('')}
-              </div>
-              <div class="mb-4">
-                <div class="flex justify-between text-[0.72rem] font-extrabold text-[#133E1A]/70 mb-1.5">
-                  <span>${c.readinessLabel}</span>
-                  <span>${c.readiness}%</span>
-                </div>
-                <div class="w-full h-2 rounded-full bg-[#133E1A]/10 overflow-hidden">
-                  <div class="h-full bg-[#FF6B00] rounded-full" style="width: ${c.readiness}%"></div>
-                </div>
-              </div>
-              <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#133E1A]/10">
-                <span class="text-xs font-semibold text-[#133E1A]/60">Not launched here yet</span>
-                <button onclick="openWaitlistModal('${c.name}')" class="px-5 py-2.5 bg-[#133E1A] hover:bg-[#FF6B00] text-white font-extrabold text-xs rounded-full border-0 cursor-pointer transition-colors flex items-center gap-1.5">
-                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
-                  <span>Notify Me When Unlocked</span>
-                </button>
-              </div>
+
+            <!-- Dashed Connector Line -->
+            <div class="absolute h-0.5 border-t-2 border-dashed pointer-events-none z-10" style="${connectorStyle} border-color: ${c.pinColor}88;"></div>
+
+            <!-- Floating Milestone Card -->
+            <div data-card-step="${c.step}" class="journey-reveal absolute bg-white rounded-3xl p-5 shadow-lg transition-all duration-300 z-20 ${c.unlocked ? 'border-2 border-emerald-500/45' : 'border-2 border-dashed border-[#133E1A]/20 bg-white/92'}" style="${cardStyle} transition-delay: ${Math.min(idx * 80, 320)}ms;">
+              ${buildCardInner(c)}
             </div>
           </div>
         `;
       }).join('');
 
+      // Mobile View (only filtered items, pinned to the animated left-side road)
+      mobileNodes.innerHTML = filteredCities.map((c, idx) => `
+        <div class="relative journey-reveal" style="transition-delay: ${Math.min(idx * 70, 280)}ms;">
+          <div class="absolute -left-11 sm:-left-13 top-4 z-20 transform -translate-x-1/2 scale-75 sm:scale-90">
+            ${createTeardropPinSvg(c.pinColor, c.pinDark, c.step, c.unlocked)}
+          </div>
+          <div class="bg-white rounded-3xl p-5 shadow-md ${c.unlocked ? 'border-2 border-emerald-500/45' : 'border-2 border-dashed border-[#133E1A]/20'}">
+            ${buildCardInner(c)}
+          </div>
+        </div>
+      `).join('');
+
       lucide.createIcons();
+      observeReveals();
     }
 
     function openWaitlistModal(cityName) {

@@ -163,8 +163,10 @@
       </a>
 
       <!-- Desktop Navigation Links with Active Orange Underline -->
-      <nav class="hidden md:flex items-center gap-7 text-sm font-semibold text-[#133E1A]">
+      <nav class="hidden md:flex items-center gap-5 text-sm font-semibold text-[#133E1A] whitespace-nowrap">
         <a href="#home" class="relative py-1 text-[#133E1A] font-bold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2.5px] after:bg-[#FF6B00] after:rounded-full no-underline">Home</a>
+        <a href="#tiffin-plans" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Pricing Plans</a>
+        <a href="#upcoming-launches" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline flex items-center gap-1"><span>Upcoming</span><span class="px-1.5 py-0.5 bg-[#FF6B00]/15 text-[#FF6B00] text-[10px] font-extrabold rounded-full">iOS &amp; Pro</span></a>
         <a href="#about-us" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">About Us</a>
         <a href="#meal-timings" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Meal Timings</a>
         <a href="#how-it-works" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">How It Works</a>
@@ -191,6 +193,20 @@
     <div id="mobile-drawer" class="hidden absolute top-full left-0 right-0 bg-[#FAF4EB] border-b-2 border-[#FF6B00] p-6 shadow-2xl flex flex-col gap-3">
       <a href="#home" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
         <span>Home</span>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="#tiffin-plans" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
+        <span class="flex items-center gap-2">
+          <i data-lucide="tags" class="w-4 h-4 text-[#FF6B00]"></i>
+          <span>Pricing Plans</span>
+        </span>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="#upcoming-launches" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
+        <span class="flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-[#FF6B00]"></i>
+          <span>Upcoming (iOS &amp; Premium Meals)</span>
+        </span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
       <a href="#about-us" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
@@ -279,16 +295,33 @@
               Wholesome, balanced and delicious home-cooked meals made with love and the freshest ingredients. Perfect for your everyday nutrition.
             </p>
 
-            <!-- App Download Play Store Button -->
-            <div class="flex items-center gap-4 flex-wrap mb-10">
-              <a href="https://play.google.com/store/apps/details?id=com.zenqube.hungrilyfoods" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-3.5 px-8 py-4 bg-[#FF6B00] text-white font-bold rounded-full shadow-lg hover:bg-[#E05D00] hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 no-underline group">
+            <!-- App Download Play Store & Upcoming iOS Badges -->
+            <div class="flex items-center gap-3.5 flex-wrap mb-10">
+              <a href="https://play.google.com/store/apps/details?id=com.zenqube.hungrilyfoods" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-3.5 px-7 py-3.5 bg-[#FF6B00] text-white font-bold rounded-full shadow-lg hover:bg-[#E05D00] hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 no-underline group">
                 <svg class="w-7 h-7 fill-current text-white shrink-0 group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
                   <path d="M3,20.5V3.5C3,2.91 3.34,2.39 3.84,2.15L13.69,12L3.84,21.85C3.34,21.6 3,21.09 3,20.5M16.81,15.12L6.05,21.34L14.54,12.85L16.81,15.12M20.16,10.81C20.5,11.08 20.75,11.5 20.75,12C20.75,12.5 20.53,12.9 20.18,13.18L17.89,14.5L15.39,12L17.89,9.5L20.16,10.81M6.05,2.66L16.81,8.88L14.54,11.15L6.05,2.66Z" />
                 </svg>
                 <div class="flex flex-col items-start leading-tight">
-                  <span class="text-[0.68rem] uppercase tracking-wider font-semibold opacity-90">GET IT ON</span>
+                  <span class="text-[0.65rem] uppercase tracking-wider font-semibold opacity-90">GET IT ON</span>
                   <span class="text-base sm:text-lg font-extrabold tracking-tight">Google Play</span>
                 </div>
+              </a>
+
+              <a href="#upcoming-launches" class="inline-flex items-center gap-3 px-6 py-3.5 bg-[#133E1A] text-white font-bold rounded-full shadow-md hover:bg-[#1B5422] transition-all duration-300 no-underline group border border-[#133E1A]/15">
+                <svg class="w-6 h-6 fill-current text-white shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.05.62-2.71 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.07-.52 2.71-1.3"/>
+                </svg>
+                <div class="flex flex-col items-start leading-tight">
+                  <span class="text-[0.62rem] uppercase tracking-wider font-bold text-[#FF9B4D] flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#FF6B00] animate-ping"></span> UPCOMING ON
+                  </span>
+                  <span class="text-sm sm:text-base font-extrabold tracking-tight">iOS App Store</span>
+                </div>
+              </a>
+
+              <a href="#tiffin-plans" class="inline-flex items-center gap-2 px-5 py-3.5 bg-white/85 text-[#133E1A] font-extrabold text-xs sm:text-sm rounded-full border border-[#133E1A]/15 shadow-xs hover:border-[#FF6B00] hover:text-[#FF6B00] transition-all no-underline">
+                <i data-lucide="tags" class="w-4 h-4 text-[#FF6B00]"></i>
+                <span>View Pricing Plans</span>
               </a>
             </div>
 
@@ -415,6 +448,216 @@
                 <span class="w-2 h-2 rounded-full bg-[#FF6B00] animate-ping"></span>
                 <span>Other Cities In Progress</span>
               </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- LIVE CITY-WISE PRICING PLANS SECTION (CUSTOMERS & VENDORS) -->
+    <section id="tiffin-plans" class="py-12 sm:py-16 bg-[#FAF4EB] relative">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
+
+        <div class="text-center max-w-[760px] mx-auto mb-10">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-[#FF6B00]/10 border border-[#FF6B00]/25 rounded-full text-xs font-bold tracking-widest text-[#FF6B00] uppercase mb-3">
+            <i data-lucide="tags" class="w-4 h-4 text-[#FF6B00]"></i>
+            <span>LIVE CITY PRICING • NO HIDDEN CHARGES</span>
+          </div>
+          <h2 class="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#133E1A] mb-3">
+            Transparent <span class="text-[#FF6B00]">Pricing Plans</span>
+          </h2>
+          <p class="text-sm sm:text-base text-[#133E1A]/75 leading-relaxed font-medium">
+            Explore real-time tiffin subscription plans across our active cities. Designed for everyday affordability for customers and transparent earnings for partner kitchens.
+          </p>
+        </div>
+
+        <!-- City Selector Tabs + Live Tiffin Rate Pill -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 bg-white/80 p-3 sm:p-4 rounded-2xl border border-[#133E1A]/10 shadow-xs">
+          <div class="flex items-center gap-2 flex-wrap" id="pricing-city-tabs">
+            <span class="text-xs font-bold text-[#133E1A]/60 px-2">Loading cities...</span>
+          </div>
+          <div id="pricing-city-meta" class="flex items-center gap-2 flex-wrap text-xs font-bold">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10B981]/12 text-[#065F46] border border-[#10B981]/25">
+              <i data-lucide="utensils" class="w-3.5 h-3.5 text-[#10B981]"></i>
+              <span id="pricing-city-rate-text">Per-Tiffin Rate: --</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#133E1A]/8 text-[#133E1A] border border-[#133E1A]/15">
+              <i data-lucide="store" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
+              <span>Partner Fee: 0% Service Fee</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Dynamic Pricing Cards Grid -->
+        <div id="pricing-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <div class="col-span-full bg-white rounded-3xl p-10 text-center border border-[#133E1A]/10 text-sm font-semibold text-[#133E1A]/60">
+            Loading live city pricing plans...
+          </div>
+        </div>
+
+        <!-- Vendor & Partner Transparency Strip -->
+        <div class="bg-[#133E1A] text-white rounded-3xl p-6 sm:p-7 shadow-xl border border-white/10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
+          <div class="flex items-start gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-[#FF6B00] text-white flex items-center justify-center shrink-0 shadow-md">
+              <i data-lucide="store" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 text-[#FF9B4D] text-[0.68rem] font-extrabold uppercase tracking-wider mb-1">
+                <span>For Mess &amp; Kitchen Partners</span>
+              </div>
+              <h3 class="font-serif text-lg sm:text-xl font-extrabold text-white">
+                0% Platform Service Fee &bull; Direct Automated Bank Payouts
+              </h3>
+              <p class="text-xs sm:text-sm text-white/75 mt-1 leading-relaxed max-w-[680px]">
+                Vendors receive the full city per-tiffin settlement directly to their bank account (only ~3% payment gateway processing applies to online customer payments).
+              </p>
+            </div>
+          </div>
+          <a href="vendor.html#vendor-pricing-plans" class="inline-flex items-center gap-2 px-6 py-3 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-xs sm:text-sm rounded-full shadow-md transition-all no-underline shrink-0">
+            <span>View Vendor Pricing &amp; Details</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </a>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- UPCOMING LAUNCHES SHOWCASE: PREMIUM MEALS & iOS APP -->
+    <section id="upcoming-launches" class="py-12 sm:py-16 bg-white border-y border-[#133E1A]/10 relative overflow-hidden">
+      <div class="max-w-[1280px] mx-auto px-6 lg:px-12">
+
+        <div class="text-center max-w-[740px] mx-auto mb-10">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-[#133E1A]/5 border border-[#133E1A]/15 rounded-full text-xs font-bold tracking-widest text-[#133E1A] uppercase mb-3">
+            <span class="w-2 h-2 rounded-full bg-[#FF6B00] animate-ping"></span>
+            <span>COMING SOON AT HUNGRILY</span>
+          </div>
+          <h2 class="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#133E1A] mb-3">
+            What&rsquo;s Launching <span class="text-[#FF6B00]">Next</span>
+          </h2>
+          <p class="text-sm sm:text-base text-[#133E1A]/75 leading-relaxed font-medium">
+            We&rsquo;re expanding the Hungrily experience for both food lovers and kitchen partners — here&rsquo;s what&rsquo;s arriving next.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+          <!-- Bento Card 1: Upcoming Premium Meals -->
+          <div class="lg:col-span-7 bg-gradient-to-br from-[#133E1A] via-[#174A20] to-[#0B2810] text-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-[#133E1A] relative overflow-hidden flex flex-col justify-between">
+            <div class="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-[#FF6B00]/15 blur-3xl pointer-events-none"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-6 items-center relative z-10">
+              <div class="sm:col-span-7 flex flex-col items-start">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF6B00]/20 border border-[#FF6B00]/40 text-[#FF9B4D] text-[0.70rem] font-extrabold uppercase tracking-wider mb-3">
+                  <i data-lucide="crown" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
+                  <span>Upcoming Category &bull; Launching Soon</span>
+                </div>
+
+                <h3 class="font-serif text-2xl sm:text-3xl font-extrabold text-white leading-tight mb-2.5">
+                  Hungrily <span class="text-[#FF9B4D]">Premium Meals</span>
+                </h3>
+
+                <p class="text-xs sm:text-sm text-white/80 leading-relaxed mb-4">
+                  An elevated daily dining tier crafted for working professionals, fitness-focused eaters, and special cravings — curated from top-rated kitchens.
+                </p>
+
+                <ul class="space-y-2 text-xs sm:text-sm text-white/90 font-semibold list-none p-0 mb-5">
+                  <li class="flex items-center gap-2.5">
+                    <i data-lucide="check-circle-2" class="w-4 h-4 text-[#FF6B00] shrink-0"></i>
+                    <span>Chef-curated signature thalis &amp; high-protein balanced menus</span>
+                  </li>
+                  <li class="flex items-center gap-2.5">
+                    <i data-lucide="check-circle-2" class="w-4 h-4 text-[#FF6B00] shrink-0"></i>
+                    <span>Desi ghee rotis, rich gravies, salads &amp; healthy sides</span>
+                  </li>
+                  <li class="flex items-center gap-2.5">
+                    <i data-lucide="check-circle-2" class="w-4 h-4 text-[#FF6B00] shrink-0"></i>
+                    <span>Food-grade microwave-safe eco packaging &amp; priority dispatch</span>
+                  </li>
+                </ul>
+
+                <div class="flex items-center gap-3 flex-wrap">
+                  <a href="#contact" class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#FF6B00] hover:bg-[#E05D00] text-white font-extrabold text-xs sm:text-sm rounded-full shadow-lg transition-all no-underline">
+                    <span>Get Early Access</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                  </a>
+                  <span class="text-[0.72rem] font-bold text-white/65">Opening soon for Customers &amp; Top Mess Partners</span>
+                </div>
+              </div>
+
+              <div class="sm:col-span-5 flex justify-center">
+                <div class="relative w-full max-w-[230px] rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-[#0B2810]">
+                  <img src="assets/special_meal_3d.jpg" alt="Upcoming Hungrily Premium Meals" class="w-full h-56 sm:h-64 object-cover block" />
+                  <div class="absolute bottom-2.5 left-2.5 right-2.5 bg-black/70 backdrop-blur-md text-white px-3 py-2 rounded-xl border border-white/15 flex items-center justify-between text-[0.70rem] font-bold">
+                    <span>Executive Thali</span>
+                    <span class="text-[#FF9B4D] uppercase">Upcoming</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bento Card 2: Upcoming iOS Apps -->
+          <div class="lg:col-span-5 bg-[#FAF4EB] rounded-3xl p-6 sm:p-8 border-2 border-[#133E1A]/12 shadow-xl flex flex-col justify-between relative overflow-hidden">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#133E1A]/8 border border-[#133E1A]/15 text-[#133E1A] text-[0.70rem] font-extrabold uppercase tracking-wider">
+                  <span class="w-2 h-2 rounded-full bg-[#FF6B00] animate-pulse"></span>
+                  <span>Upcoming on Apple iOS</span>
+                </div>
+                <div class="w-10 h-10 rounded-2xl bg-[#133E1A] text-white flex items-center justify-center shadow-md shrink-0">
+                  <svg class="w-5 h-5 fill-current text-white" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.05.62-2.71 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.07-.52 2.71-1.3"/>
+                  </svg>
+                </div>
+              </div>
+
+              <h3 class="font-serif text-2xl sm:text-3xl font-extrabold text-[#133E1A] leading-tight mb-2.5">
+                Hungrily on <span class="text-[#FF6B00]">iPhone &amp; iOS</span>
+              </h3>
+
+              <p class="text-xs sm:text-sm text-[#133E1A]/75 leading-relaxed mb-4 font-medium">
+                Currently live on Android Google Play — our native iOS apps are launching soon on the Apple App Store for both customers and Mess partners.
+              </p>
+
+              <div class="space-y-3 mb-5">
+                <div class="bg-white rounded-2xl p-3.5 border border-[#133E1A]/10 shadow-xs flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-[#FF6B00]/12 text-[#FF6B00] flex items-center justify-center shrink-0">
+                      <i data-lucide="smartphone" class="w-4.5 h-4.5"></i>
+                    </div>
+                    <div>
+                      <div class="text-xs sm:text-sm font-extrabold text-[#133E1A]">Hungrily Customer iOS App</div>
+                      <div class="text-[0.70rem] text-[#133E1A]/65 font-medium">Plans, daily menus &amp; live GPS tracking</div>
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full bg-[#FF6B00]/12 text-[#FF6B00] text-[0.65rem] font-extrabold uppercase shrink-0">Soon</span>
+                </div>
+
+                <div class="bg-white rounded-2xl p-3.5 border border-[#133E1A]/10 shadow-xs flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-[#133E1A]/10 text-[#133E1A] flex items-center justify-center shrink-0">
+                      <i data-lucide="store" class="w-4.5 h-4.5"></i>
+                    </div>
+                    <div>
+                      <div class="text-xs sm:text-sm font-extrabold text-[#133E1A]">Hungrily Vendor iOS App</div>
+                      <div class="text-[0.70rem] text-[#133E1A]/65 font-medium">Orders, 9 AM menus &amp; bank payouts</div>
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full bg-[#133E1A]/10 text-[#133E1A] text-[0.65rem] font-extrabold uppercase shrink-0">Soon</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 flex-wrap pt-3 border-t border-[#133E1A]/10">
+              <a href="#contact" class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#133E1A] hover:bg-[#1B5422] text-white font-extrabold text-xs rounded-full shadow-md transition-all no-underline">
+                <i data-lucide="bell" class="w-3.5 h-3.5 text-[#FF6B00]"></i>
+                <span>Notify Me on iOS Launch</span>
+              </a>
+              <a href="https://play.google.com/store/apps/details?id=com.zenqube.hungrilyfoods" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-[#FF6B00] hover:underline no-underline">
+                Download Android App &rarr;
+              </a>
             </div>
           </div>
 
@@ -713,10 +956,18 @@
               </div>
             </div>
 
-            <a href="https://play.google.com/store/apps/details?id=com.zenqube.hungrilyfoods" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-3 px-8 py-4 bg-[#FF6B00] text-white font-extrabold text-sm sm:text-base rounded-full shadow-lg hover:bg-[#E05D00] hover:shadow-xl hover:-translate-y-0.5 transition-all no-underline">
-              <i data-lucide="smartphone" class="w-5 h-5"></i>
-              <span>Get Hungrily Foods App</span>
-            </a>
+            <div class="flex items-center gap-3 flex-wrap">
+              <a href="https://play.google.com/store/apps/details?id=com.zenqube.hungrilyfoods" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-3 px-8 py-4 bg-[#FF6B00] text-white font-extrabold text-sm sm:text-base rounded-full shadow-lg hover:bg-[#E05D00] hover:shadow-xl hover:-translate-y-0.5 transition-all no-underline">
+                <i data-lucide="smartphone" class="w-5 h-5"></i>
+                <span>Get Hungrily Foods App</span>
+              </a>
+              <a href="#upcoming-launches" class="inline-flex items-center gap-2.5 px-6 py-4 bg-[#133E1A] text-white font-bold text-xs sm:text-sm rounded-full shadow-md hover:bg-[#1B5422] transition-all no-underline">
+                <svg class="w-4.5 h-4.5 fill-current text-white" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.05.62-2.71 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.07-.52 2.71-1.3"/>
+                </svg>
+                <span>iOS App Coming Soon</span>
+              </a>
+            </div>
           </div>
 
         </div>
@@ -998,7 +1249,8 @@
           <h4 class="font-serif text-base sm:text-lg font-extrabold text-[#133E1A] mb-4">Quick Links</h4>
           <ul class="space-y-2 list-none p-0 text-xs sm:text-sm font-semibold text-[#133E1A]/80">
             <li><a href="#home" class="hover:text-[#FF6B00] transition-colors no-underline">Home</a></li>
-            <li><a href="#tiffin-plans" class="hover:text-[#FF6B00] transition-colors no-underline">Tiffin Plans</a></li>
+            <li><a href="#tiffin-plans" class="hover:text-[#FF6B00] transition-colors no-underline">Pricing Plans</a></li>
+            <li><a href="#upcoming-launches" class="hover:text-[#FF6B00] transition-colors no-underline">Upcoming (iOS &amp; Premium Meals)</a></li>
             <li><a href="#weekly-menu" class="hover:text-[#FF6B00] transition-colors no-underline">Weekly Menu</a></li>
             <li><a href="#how-it-works" class="hover:text-[#FF6B00] transition-colors no-underline">How It Works</a></li>
             <li><a href="vendor.html" class="text-[#FF6B00] font-bold hover:text-[#E05D00] transition-colors no-underline flex items-center gap-1.5"><i data-lucide="store" class="w-3.5 h-3.5"></i> Become a Vendor Partner</a></li>
@@ -1226,6 +1478,134 @@
     }
 
     fetchPlatformStats();
+
+    // Live Public Pricing Plans (City-wise)
+    const FALLBACK_PRICING_LOCATIONS = [
+      {
+        location_name: 'Pune',
+        region: 'Maharashtra',
+        tiffin_charge: 85,
+        plans: [
+          { plan_name: '2 days plan', price: '340.00', validity_days: 15, total_deliveries: 4, meals_per_day: 2, complementary_meals: 0, is_short_trial_plan: true },
+          { plan_name: '7 days plan', price: '1190.00', validity_days: 15, total_deliveries: 14, meals_per_day: 2, complementary_meals: 0, is_short_trial_plan: true },
+          { plan_name: 'Single Meal Plan', price: '2550.00', validity_days: 30, total_deliveries: 30, meals_per_day: 1, complementary_meals: 1, is_calendar_monthly: true },
+          { plan_name: '30 days', price: '5100.00', validity_days: 30, total_deliveries: 60, meals_per_day: 2, complementary_meals: 1, is_calendar_monthly: true }
+        ]
+      }
+    ];
+
+    let pricingLocationsCache = [];
+
+    function escapeHtmlWeb(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    function renderPricingCity(index) {
+      const tabsEl = document.getElementById('pricing-city-tabs');
+      const gridEl = document.getElementById('pricing-cards-grid');
+      const rateEl = document.getElementById('pricing-city-rate-text');
+      if (!tabsEl || !gridEl || !pricingLocationsCache.length) return;
+
+      const safeIdx = Math.max(0, Math.min(index, pricingLocationsCache.length - 1));
+      const loc = pricingLocationsCache[safeIdx];
+
+      tabsEl.innerHTML = pricingLocationsCache.map((item, idx) => {
+        const active = idx === safeIdx;
+        return `<button type="button" onclick="renderPricingCity(${idx})" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer border ${active ? 'bg-[#133E1A] text-white border-[#133E1A] shadow-md' : 'bg-[#FAF4EB] text-[#133E1A] border-[#133E1A]/15 hover:border-[#FF6B00] hover:text-[#FF6B00]'}">${escapeHtmlWeb(item.location_name)}</button>`;
+      }).join('');
+
+      if (rateEl) {
+        const tiffinAmt = Number(loc.tiffin_charge || 0).toFixed(0);
+        rateEl.textContent = `${loc.location_name} Base Rate: ₹${tiffinAmt} / Tiffin`;
+      }
+
+      const plans = Array.isArray(loc.plans) ? loc.plans : [];
+      if (!plans.length) {
+        gridEl.innerHTML = '<div class="col-span-full bg-white rounded-3xl p-8 text-center border border-[#133E1A]/10 text-sm font-semibold text-[#133E1A]/65">No active plans found for this city yet.</div>';
+        return;
+      }
+
+      gridEl.className = plans.length <= 2
+        ? 'grid grid-cols-1 md:grid-cols-2 max-w-[820px] mx-auto gap-6 mb-8'
+        : (plans.length === 3
+          ? 'grid grid-cols-1 md:grid-cols-3 gap-6 mb-8'
+          : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8');
+
+      gridEl.innerHTML = plans.map((p, idx) => {
+        const priceNum = Number(p.price || 0);
+        const priceText = '₹' + priceNum.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+        const deliveries = Number(p.base_total_deliveries || p.total_deliveries || 1);
+        const validity = Number(p.validity_days || p.duration || 15);
+        const mealsPerDay = Number(p.meals_per_day || 1);
+        const compMeals = Number(p.complementary_meals || 0);
+        const perMeal = deliveries > 0 ? Math.round(priceNum / deliveries) : Math.round(Number(loc.tiffin_charge || 0));
+        const isFeatured = Boolean(p.is_calendar_monthly && mealsPerDay === 1) || (!p.is_short_trial_plan && idx === plans.length - 1);
+        const badgeLabel = p.is_short_trial_plan ? 'Short Pack' : (mealsPerDay >= 2 ? 'Best Value' : 'Most Popular');
+        const safePlanTitle = escapeHtmlWeb(`${p.plan_name} (${loc.location_name})`);
+
+        return `
+          <div class="bg-white rounded-3xl p-6 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 ${isFeatured ? 'border-2 border-[#FF6B00] shadow-xl ring-4 ring-[#FF6B00]/10' : 'border border-[#133E1A]/12 shadow-md'}">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-3 py-1 rounded-full text-[0.68rem] font-extrabold uppercase tracking-wider ${isFeatured ? 'bg-[#FF6B00] text-white' : 'bg-[#133E1A]/8 text-[#133E1A]'}">${badgeLabel}</span>
+                <span class="text-[0.72rem] font-bold text-[#133E1A]/70 bg-[#FAF4EB] px-2.5 py-1 rounded-lg border border-[#133E1A]/10">${validity} Days Validity</span>
+              </div>
+
+              <h3 class="font-serif text-xl font-extrabold text-[#133E1A] capitalize mb-1">${escapeHtmlWeb(p.plan_name)}</h3>
+              <p class="text-[0.74rem] text-[#133E1A]/65 font-semibold mb-4">${deliveries} Tiffins &bull; ${mealsPerDay} Meal${mealsPerDay > 1 ? 's' : ''}/Day</p>
+
+              <div class="flex items-baseline gap-2 mb-3">
+                <span class="font-serif text-3xl sm:text-4xl font-extrabold text-[#133E1A]">${priceText}</span>
+                <span class="text-xs font-bold text-[#FF6B00]">(~₹${perMeal}/tiffin)</span>
+              </div>
+
+              ${compMeals > 0 ? `
+                <div class="mb-4 px-3 py-2 rounded-xl bg-[#10B981]/12 border border-[#10B981]/25 text-[#065F46] text-[0.72rem] font-extrabold flex items-center gap-1.5">
+                  <i data-lucide="gift" class="w-3.5 h-3.5 text-[#10B981] shrink-0"></i>
+                  <span>+${compMeals} Complementary Meal Free</span>
+                </div>
+              ` : `
+                <div class="mb-4 px-3 py-2 rounded-xl bg-[#FAF4EB] border border-[#133E1A]/10 text-[#133E1A]/75 text-[0.72rem] font-bold flex items-center gap-1.5">
+                  <i data-lucide="calendar-check" class="w-3.5 h-3.5 text-[#FF6B00] shrink-0"></i>
+                  <span>Use meals flexibly within ${validity} days</span>
+                </div>
+              `}
+
+              <ul class="space-y-2 text-xs font-semibold text-[#133E1A]/80 list-none p-0 mb-5">
+                <li class="flex items-center gap-2"><i data-lucide="check" class="w-3.5 h-3.5 text-[#10B981] shrink-0"></i><span>Tiffin or hygienic food packaging</span></li>
+                <li class="flex items-center gap-2"><i data-lucide="check" class="w-3.5 h-3.5 text-[#10B981] shrink-0"></i><span>Order across active Hungrily cities</span></li>
+              </ul>
+            </div>
+
+            <button type="button" onclick="openTiffinModal('${safePlanTitle.replace(/'/g, "\\'")}')" class="w-full py-3 rounded-full font-extrabold text-xs sm:text-sm transition-all cursor-pointer border-0 flex items-center justify-center gap-1.5 ${isFeatured ? 'bg-[#FF6B00] hover:bg-[#E05D00] text-white shadow-md' : 'bg-[#133E1A] hover:bg-[#1B5422] text-white'}">
+              <span>Choose Plan</span>
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    async function fetchPublicPricingPlans() {
+      try {
+        const res = await fetch(`${LIVE_PROD_API_BASE}/public/plans`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        if (json && json.success && json.data && Array.isArray(json.data.locations) && json.data.locations.length) {
+          pricingLocationsCache = json.data.locations;
+          renderPricingCity(0);
+          return;
+        }
+      } catch (err) {
+        console.warn('Using fallback pricing plans:', err);
+      }
+      pricingLocationsCache = FALLBACK_PRICING_LOCATIONS;
+      renderPricingCity(0);
+    }
+
+    fetchPublicPricingPlans();
 
     // Tiffin Plan Cycle Switcher
     function switchPlanCycle(cycle) {

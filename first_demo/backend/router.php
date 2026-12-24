@@ -363,6 +363,8 @@ $routes = [
     // ── Public Platform Stats ─────────────────────────────────────────────
     'GET  /api/public/stats'                  => __DIR__ . '/api/public/stats.php',
     'GET  /api/stats'                         => __DIR__ . '/api/public/stats.php',
+    'GET  /api/public/plans'                  => __DIR__ . '/api/public/plans.php',
+    'GET  /api/plans'                         => __DIR__ . '/api/public/plans.php',
 
     // ── Website Enquiries ──────────────────────────────────────────────────
     'POST /api/enquiries/submit'              => __DIR__ . '/api/public/enquiry_submit.php',

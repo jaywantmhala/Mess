@@ -158,16 +158,12 @@
         <img src="assets/hungrily-logo.png" alt="Hungrily Logo" style="width: 48px; height: 48px;" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain drop-shadow-sm shrink-0" />
       </a>
 
-      <nav class="hidden md:flex items-center gap-5 text-sm font-semibold text-[#133E1A] whitespace-nowrap">
-        <a href="index.html#home" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Home</a>
-        <a href="index.html#tiffin-plans" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Pricing Plans</a>
-        <a href="index.html#upcoming-launches" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Upcoming</a>
+      <nav class="hidden md:flex items-center gap-8 text-sm font-semibold text-[#133E1A] whitespace-nowrap">
+        <a href="index.html#tiffin-plans" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Plans</a>
         <a href="locations.html" class="relative py-1 text-[#133E1A] font-bold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2.5px] after:bg-[#FF6B00] after:rounded-full no-underline">Locations</a>
-        <a href="careers.html" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Careers</a>
-        <a href="vendor.html" class="py-1 text-[#FF6B00] font-extrabold hover:text-[#E05D00] transition-colors no-underline flex items-center gap-1">
-          <span class="px-2 py-0.5 bg-[#FF6B00]/10 text-[#FF6B00] text-xs font-bold rounded-full border border-[#FF6B00]/20">Partner</span> Vendor
-        </a>
-        <a href="index.html#contact" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Contact Us</a>
+        <a href="index.html#upcoming-launches" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Upcoming</a>
+        <a href="careers.html" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Careers</a>
+        <a href="vendor.html" class="py-1 text-[#FF6B00] font-bold hover:text-[#E05D00] transition-colors no-underline">Partner with Us</a>
       </nav>
 
       <div class="flex items-center gap-3">
@@ -182,23 +178,20 @@
     </div>
 
     <div id="mobile-drawer" class="hidden absolute top-full left-0 right-0 bg-[#FAF4EB] border-b-2 border-[#FF6B00] p-6 shadow-2xl flex flex-col gap-3">
-      <a href="index.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
-        <span>Home</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
       <a href="index.html#tiffin-plans" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
-        <span>Pricing Plans</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+        <span>Plans &amp; Pricing</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
       <a href="locations.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base border-b border-[#133E1A]/10 no-underline">
-        <span>Locations Journey</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+        <span>Locations</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      </a>
+      <a href="index.html#upcoming-launches" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Upcoming (iOS &amp; Premium)</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
       <a href="careers.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
-        <span>Careers &amp; Open Jobs</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+        <span>Careers</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
-      <a href="vendor.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
-        <span>Partner as Vendor</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
-      <a href="index.html#contact" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base no-underline">
-        <span>Contact Us</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
+      <a href="vendor.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base no-underline">
+        <span>Partner with Us</span><i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
     </div>
   </header>

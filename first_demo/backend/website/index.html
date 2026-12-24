@@ -162,18 +162,13 @@
         <img src="assets/hungrily-logo.png" alt="Hungrily Logo" style="width: 48px; height: 48px;" class="w-12 h-12 sm:w-16 sm:h-16 rounded-full object-contain drop-shadow-sm shrink-0" />
       </a>
 
-      <!-- Desktop Navigation Links with Active Orange Underline -->
-      <nav class="hidden md:flex items-center gap-5 text-sm font-semibold text-[#133E1A] whitespace-nowrap">
-        <a href="#home" class="relative py-1 text-[#133E1A] font-bold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2.5px] after:bg-[#FF6B00] after:rounded-full no-underline">Home</a>
-        <a href="#tiffin-plans" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Pricing Plans</a>
-        <a href="#upcoming-launches" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline flex items-center gap-1"><span>Upcoming</span><span class="px-1.5 py-0.5 bg-[#FF6B00]/15 text-[#FF6B00] text-[10px] font-extrabold rounded-full">iOS &amp; Pro</span></a>
-        <a href="#about-us" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">About Us</a>
-        <a href="#meal-timings" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Meal Timings</a>
-        <a href="#how-it-works" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">How It Works</a>
-        <a href="vendor.html" class="py-1 text-[#FF6B00] font-extrabold hover:text-[#E05D00] transition-colors no-underline flex items-center gap-1"><span class="px-2 py-0.5 bg-[#FF6B00]/10 text-[#FF6B00] text-xs font-bold rounded-full border border-[#FF6B00]/20">Partner</span> Vendor</a>
-        <a href="locations.html" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Locations</a>
-        <a href="careers.html" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Careers</a>
-        <a href="#contact" class="py-1 text-[#133E1A]/80 hover:text-[#FF6B00] transition-colors no-underline">Contact Us</a>
+      <!-- Desktop Navigation Links (Clean 5-Item Hierarchy) -->
+      <nav class="hidden md:flex items-center gap-8 text-sm font-semibold text-[#133E1A] whitespace-nowrap">
+        <a href="#tiffin-plans" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Plans</a>
+        <a href="locations.html" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Locations</a>
+        <a href="#upcoming-launches" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Upcoming</a>
+        <a href="careers.html" class="py-1 text-[#133E1A]/85 hover:text-[#FF6B00] transition-colors no-underline">Careers</a>
+        <a href="vendor.html" class="py-1 text-[#FF6B00] font-bold hover:text-[#E05D00] transition-colors no-underline">Partner with Us</a>
       </nav>
 
       <!-- Right Action CTA Button -->
@@ -191,62 +186,27 @@
 
     <!-- Mobile Drawer Navigation -->
     <div id="mobile-drawer" class="hidden absolute top-full left-0 right-0 bg-[#FAF4EB] border-b-2 border-[#FF6B00] p-6 shadow-2xl flex flex-col gap-3">
-      <a href="#home" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span>Home</span>
+      <a href="#tiffin-plans" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Plans &amp; Pricing</span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
-      <a href="#tiffin-plans" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span class="flex items-center gap-2">
-          <i data-lucide="tags" class="w-4 h-4 text-[#FF6B00]"></i>
-          <span>Pricing Plans</span>
-        </span>
+      <a href="locations.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Locations</span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
-      <a href="#upcoming-launches" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span class="flex items-center gap-2">
-          <i data-lucide="sparkles" class="w-4 h-4 text-[#FF6B00]"></i>
-          <span>Upcoming (iOS &amp; Premium Meals)</span>
-        </span>
+      <a href="#upcoming-launches" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Upcoming (iOS &amp; Premium)</span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
-      <a href="#about-us" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span>About Us</span>
+      <a href="careers.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Careers</span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
-      <a href="#meal-timings" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span>Meal Timings</span>
+      <a href="vendor.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base border-b border-[#133E1A]/10 no-underline">
+        <span>Partner with Us</span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
       </a>
-      <a href="#how-it-works" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span>How It Works</span>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
-      <a href="vendor.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#FF6B00] font-extrabold text-base border-b border-[#133E1A]/10">
-        <span class="flex items-center gap-2">
-          <i data-lucide="store" class="w-4 h-4 text-[#FF6B00]"></i>
-          <span>Partner as Vendor</span>
-        </span>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
-      <a href="locations.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span class="flex items-center gap-2">
-          <i data-lucide="map-pin" class="w-4 h-4 text-[#FF6B00]"></i>
-          <span>Locations Journey</span>
-        </span>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
-      <a href="careers.html" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span class="flex items-center gap-2">
-          <i data-lucide="briefcase" class="w-4 h-4 text-[#FF6B00]"></i>
-          <span>Careers</span>
-        </span>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
-      <a href="#contact" onclick="toggleMobileMenu()" class="flex items-center justify-between py-2 text-[#133E1A] font-bold text-base border-b border-[#133E1A]/10">
-        <span>Contact Us</span>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF6B00]"></i>
-      </a>
-      <button onclick="toggleMobileMenu(); openTiffinModal('Trial Tiffin')" class="w-full mt-2 py-3 bg-[#FF6B00] text-white font-bold text-xs rounded-full shadow-sm flex items-center justify-center gap-1.5">
+      <button onclick="toggleMobileMenu(); openTiffinModal('Trial Tiffin')" class="w-full mt-2 py-3 bg-[#FF6B00] text-white font-bold text-xs rounded-full shadow-sm flex items-center justify-center gap-1.5 border-0 cursor-pointer">
         <i data-lucide="box" class="w-4 h-4"></i>
         <span>Subscribe Tiffin Plan</span>
       </button>

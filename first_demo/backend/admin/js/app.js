@@ -2834,6 +2834,47 @@ class App {
 
     /* -- Pagination Renderer ----------------------------------------------- */
     
+    buildPageButtonsHTML(current, total) {
+        const start = current < 10 ? 1 : Math.floor(current / 10) * 10;
+        const end = Math.min(total, start === 1 ? 10 : start + 10);
+
+        let buttonsHTML = `
+            <button class="page-btn" ${current <= 1 ? 'disabled' : ''} data-page="${current - 1}" title="Previous Page">
+                <i class="fa-solid fa-angle-left"></i>
+            </button>
+        `;
+
+        if (start > 1) {
+            buttonsHTML += `<button class="page-btn" data-page="1">1</button>`;
+            if (start > 2) {
+                buttonsHTML += `<span class="page-ellipsis">...</span>`;
+            }
+        }
+
+        for (let i = start; i <= end; i++) {
+            buttonsHTML += `
+                <button class="page-btn ${i === current ? 'active' : ''}" data-page="${i}">
+                    ${i}
+                </button>
+            `;
+        }
+
+        if (end < total) {
+            if (end < total - 1) {
+                buttonsHTML += `<span class="page-ellipsis">...</span>`;
+            }
+            buttonsHTML += `<button class="page-btn" data-page="${total}">${total}</button>`;
+        }
+
+        buttonsHTML += `
+            <button class="page-btn" ${current >= total ? 'disabled' : ''} data-page="${current + 1}" title="Next Page">
+                <i class="fa-solid fa-angle-right"></i>
+            </button>
+        `;
+
+        return buttonsHTML;
+    }
+
     renderPagination(containerId, pagination, onPageChange) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -2843,43 +2884,17 @@ class App {
             return;
         }
 
-        const current = pagination.current_page || 1;
-        const total = pagination.total_pages || 1;
-        const totalRecs = pagination.total_records || 0;
+        const current = Math.max(1, parseInt(pagination.current_page ?? pagination.page ?? 1, 10) || 1);
+        const total = Math.max(1, parseInt(pagination.total_pages ?? 1, 10) || 1);
+        const totalRecs = parseInt(pagination.total_records ?? pagination.total_items ?? 0, 10) || 0;
 
         if (total <= 1) {
             container.innerHTML = `<div class="pagination-info">Showing all ${totalRecs} entries</div>`;
+            container.onclick = null;
             return;
         }
 
-        let buttonsHTML = '';
-        
-        // Prev button
-        buttonsHTML += `
-            <button class="page-btn" ${current === 1 ? 'disabled' : ''} data-page="${current - 1}">
-                <i class="fa-solid fa-angle-left"></i>
-            </button>
-        `;
-
-        // Page buttons
-        for (let i = 1; i <= total; i++) {
-            if (i === 1 || i === total || (i >= current - 1 && i <= current + 1)) {
-                buttonsHTML += `
-                    <button class="page-btn ${i === current ? 'active' : ''}" data-page="${i}">
-                        ${i}
-                    </button>
-                `;
-            } else if (i === current - 2 || i === current + 2) {
-                buttonsHTML += `<span style="padding: 0 4px; color: var(--text-muted);">...</span>`;
-            }
-        }
-
-        // Next button
-        buttonsHTML += `
-            <button class="page-btn" ${current === total ? 'disabled' : ''} data-page="${current + 1}">
-                <i class="fa-solid fa-angle-right"></i>
-            </button>
-        `;
+        const buttonsHTML = this.buildPageButtonsHTML(current, total);
 
         container.innerHTML = `
             <div class="pagination-info">Showing page <strong>${current}</strong> of <strong>${total}</strong> (${totalRecs} records)</div>
@@ -2891,8 +2906,8 @@ class App {
         container.onclick = (e) => {
             const btn = e.target.closest('[data-page]');
             if (btn && !btn.hasAttribute('disabled')) {
-                const page = parseInt(btn.getAttribute('data-page'));
-                if (page && page > 0 && typeof onPageChange === 'function') {
+                const page = parseInt(btn.getAttribute('data-page'), 10);
+                if (page && page > 0 && page <= total && typeof onPageChange === 'function') {
                     onPageChange(page);
                 }
             }
@@ -7026,7 +7041,7 @@ LIVE PREVIEW
                 </div>
 
                 <!-- Footer Pagination -->
-                <div style="padding: 12px 24px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; background: #f8fafc;" id="notif-modal-pagination">
+                <div style="padding: 12px 24px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; background: #f8fafc;" id="notif-modal-pagination">
                 </div>
             </div>
         </div>
@@ -7124,15 +7139,11 @@ LIVE PREVIEW
         `;
 
         if (pagination) {
-            pagination.innerHTML = `
-                <span style="font-size: 12px; color: #64748b; font-weight: 600;">
-                    Showing <b>${list.length}</b> of <b>${totalCount}</b> filtered recipients (Page ${currentPage} of ${totalPages})
-                </span>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn btn-sm btn-secondary" ${currentPage <= 1 ? 'disabled style="opacity:0.5;"' : ''} onclick="app.openNotificationRecipientsModal(${currentPage - 1}, '${activeTab}')" style="font-size: 12px; font-weight: 700;"><i class="fa-solid fa-chevron-left"></i> Previous</button>
-                    <button class="btn btn-sm btn-secondary" ${currentPage >= totalPages ? 'disabled style="opacity:0.5;"' : ''} onclick="app.openNotificationRecipientsModal(${currentPage + 1}, '${activeTab}')" style="font-size: 12px; font-weight: 700;">Next <i class="fa-solid fa-chevron-right"></i></button>
-                </div>
-            `;
+            this.renderPagination('notif-modal-pagination', {
+                current_page: currentPage,
+                total_pages: totalPages,
+                total_records: totalCount
+            }, (newPage) => this.openNotificationRecipientsModal(newPage, activeTab));
         }
     }
 
@@ -8002,7 +8013,7 @@ LIVE WHATSAPP PREVIEW
                 </div>
 
                 <!-- Footer Pagination -->
-                <div style="padding: 12px 24px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; background: #f8fafc;" id="wa-modal-pagination">
+                <div style="padding: 12px 24px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; background: #f8fafc;" id="wa-modal-pagination">
                 </div>
             </div>
         </div>
@@ -8095,15 +8106,11 @@ LIVE WHATSAPP PREVIEW
         `;
 
         if (pagination) {
-            pagination.innerHTML = `
-                <span style="font-size: 12px; color: #64748b; font-weight: 600;">
-                    Showing <b>${list.length}</b> of <b>${totalCount}</b> phone recipients (Page ${currentPage} of ${totalPages})
-                </span>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn btn-sm btn-secondary" ${currentPage <= 1 ? 'disabled style="opacity:0.5;"' : ''} onclick="app.openWhatsAppRecipientsModal(${currentPage - 1}, '${activeTab}')" style="font-size: 12px; font-weight: 700;"><i class="fa-solid fa-chevron-left"></i> Previous</button>
-                    <button class="btn btn-sm btn-secondary" ${currentPage >= totalPages ? 'disabled style="opacity:0.5;"' : ''} onclick="app.openWhatsAppRecipientsModal(${currentPage + 1}, '${activeTab}')" style="font-size: 12px; font-weight: 700;">Next <i class="fa-solid fa-chevron-right"></i></button>
-                </div>
-            `;
+            this.renderPagination('wa-modal-pagination', {
+                current_page: currentPage,
+                total_pages: totalPages,
+                total_records: totalCount
+            }, (newPage) => this.openWhatsAppRecipientsModal(newPage, activeTab));
         }
     }
 
@@ -14516,25 +14523,11 @@ LIVE WHATSAPP PREVIEW
             return;
         }
 
-        const startIdx = (page - 1) * this.enquiriesQuery.limit + 1;
-        const endIdx = Math.min(page * this.enquiriesQuery.limit, total_records);
-
-        container.innerHTML = `
-            <div style="font-size: 13px; color: var(--text-muted);">
-                Showing <strong>${startIdx}</strong> to <strong>${endIdx}</strong> of <strong>${total_records}</strong> entries
-            </div>
-            <div style="display: flex; gap: 6px; align-items: center;">
-                <button class="btn btn-secondary btn-sm" ${page <= 1 ? 'disabled' : ''} onclick="app.goToEnquiriesPage(${page - 1})" style="padding: 4px 10px; font-size: 12px;">
-                    <i class="fa-solid fa-angle-left"></i> Previous
-                </button>
-                <span style="font-size: 12px; font-weight: 700; color: var(--text-color); padding: 0 6px;">
-                    Page ${page} of ${total_pages || 1}
-                </span>
-                <button class="btn btn-secondary btn-sm" ${page >= total_pages ? 'disabled' : ''} onclick="app.goToEnquiriesPage(${page + 1})" style="padding: 4px 10px; font-size: 12px;">
-                    Next <i class="fa-solid fa-angle-right"></i>
-                </button>
-            </div>
-        `;
+        this.renderPagination('enq-pagination-container', {
+            current_page: page || 1,
+            total_pages: total_pages || 1,
+            total_records: total_records || 0
+        }, (newPage) => this.goToEnquiriesPage(newPage));
     }
 
     goToEnquiriesPage(targetPage) {

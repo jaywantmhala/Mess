@@ -769,22 +769,37 @@ svg.svg-inline--fa {
 .pagination-controls {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
+}
+
+.pagination-container {
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
 }
 
 .page-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
+    min-width: 36px;
     height: 36px;
+    padding: 0 8px;
     border-radius: var(--radius-md);
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
     cursor: pointer;
     font-size: 13px;
     font-weight: 500;
+    color: var(--text-primary);
     transition: var(--transition-fast);
+}
+
+.page-ellipsis {
+    padding: 0 4px;
+    color: var(--text-muted);
+    user-select: none;
 }
 
 .page-btn:hover:not(:disabled) {

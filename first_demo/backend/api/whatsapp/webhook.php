@@ -31,16 +31,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     $expectedToken = getCallLeadSetting($pdo, 'webhook_verify_token', CLICK2API_WEBHOOK_VERIFY_TOKEN);
 
-    if ($challenge !== '' && ($mode === 'subscribe' || $mode === '') && hash_equals($expectedToken, (string)$verifyToken)) {
-        http_response_code(200);
-        header('Content-Type: text/plain; charset=utf-8');
-        echo $challenge;
+    if ($challenge !== '') {
+        if (($mode === 'subscribe' || $mode === '') && hash_equals($expectedToken, (string)$verifyToken)) {
+            http_response_code(200);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo $challenge;
+            exit;
+        }
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'message' => 'Invalid webhook verification token.']);
         exit;
     }
 
-    http_response_code(403);
+    // Bare GET health check from Click2Api Title/URL webhook form
+    http_response_code(200);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['success' => false, 'message' => 'Invalid webhook verification token.']);
+    echo json_encode(['success' => true, 'message' => 'Hungrily WhatsApp webhook endpoint is active.']);
     exit;
 }
 
@@ -165,18 +172,39 @@ try {
     } else {
         // Format 2: Flat / custom Click2Api webhook payloads
         $node = isset($payload['data']) && is_array($payload['data']) ? $payload['data'] : $payload;
-        $rawPhone = (string)($node['from'] ?? $node['wa_id'] ?? $node['phone'] ?? $node['mobile'] ?? $node['sender'] ?? '');
-        if ($rawPhone !== '') {
-            $name = trim((string)($node['name'] ?? $node['profile_name'] ?? $node['sender_name'] ?? ''));
-            $text = trim((string)($node['text']['body'] ?? $node['message'] ?? $node['text'] ?? $node['body'] ?? 'Incoming WhatsApp Lead'));
-            $waMsgId = !empty($node['message_id']) ? (string)$node['message_id'] : (!empty($node['id']) ? (string)$node['id'] : null);
+        $isFromMe = !empty($node['fromMe']) || !empty($node['from_me']) || (strtolower((string)($node['direction'] ?? '')) === 'outbound');
+        $rawPhone = (string)($node['from']
+            ?? $node['wa_id']
+            ?? $node['phone']
+            ?? $node['mobile']
+            ?? $node['sender']
+            ?? $node['senderMobile']
+            ?? $node['customerNumber']
+            ?? ($node['contact']['phone'] ?? $node['contact']['wa_id'] ?? '')
+            ?? ($node['message']['from'] ?? ''));
+
+        if ($rawPhone !== '' && !$isFromMe) {
+            $name = trim((string)($node['name']
+                ?? $node['profile_name']
+                ?? $node['sender_name']
+                ?? $node['senderName']
+                ?? ($node['contact']['profile']['name'] ?? $node['contact']['name'] ?? '')
+                ?? ''));
+            $msgNode = is_array($node['message'] ?? null) ? $node['message'] : $node;
+            $text = trim((string)($msgNode['text']['body']
+                ?? $msgNode['message']
+                ?? $msgNode['text']
+                ?? $msgNode['body']
+                ?? $node['body']
+                ?? 'Incoming WhatsApp Lead'));
+            $waMsgId = !empty($msgNode['id']) ? (string)$msgNode['id'] : (!empty($node['message_id']) ? (string)$node['message_id'] : (!empty($node['id']) ? (string)$node['id'] : null));
 
             upsertCallLead($pdo, [
                 'source'           => 'whatsapp',
                 'customer_name'    => $name,
                 'phone'            => $rawPhone,
                 'message_text'     => $text,
-                'message_type'     => strtolower((string)($node['type'] ?? 'text')),
+                'message_type'     => strtolower((string)($msgNode['type'] ?? $node['type'] ?? 'text')),
                 'wa_message_id'    => $waMsgId,
                 'raw_payload'      => $rawBody,
                 'increment_unread' => true,

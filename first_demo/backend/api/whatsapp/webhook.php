@@ -30,7 +30,7 @@ $userAgent   = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
  */
 function findChallengeValue(array $arr): string {
     foreach ($arr as $k => $v) {
-        if (is_string($k) && stripos($k, 'challenge') !== false && !is_array($v) && !is_object($v)) {
+        if (is_string($k) && (stripos($k, 'challenge') !== false || stripos($k, 'challange') !== false) && !is_array($v) && !is_object($v)) {
             $val = trim((string)$v);
             if ($val !== '') return $val;
         }

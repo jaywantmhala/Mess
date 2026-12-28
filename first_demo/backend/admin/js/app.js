@@ -15556,12 +15556,16 @@ LIVE WHATSAPP PREVIEW
                 </div>
 
                 <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
-                    <div style="font-size: 12px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">Recent Webhook Requests (Live Server Logs)</div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 12px; font-weight: 800; color: #0f172a;">Recent Webhook Requests (Live Server Logs)</span>
+                        ${Array.isArray(s.recent_logs) && s.recent_logs.length > 0 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(JSON.stringify(app.callLeadSettings.recent_logs, null, 2)); app.showToast('Logs copied!', 'success');" style="padding: 2px 8px; font-size: 11px;">Copy Logs JSON</button>` : ''}
+                    </div>
                     ${Array.isArray(s.recent_logs) && s.recent_logs.length > 0
-                        ? `<div style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
+                        ? `<div style="max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
                             ${s.recent_logs.map(l => `
                                 <div style="font-size: 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px;">
                                     <div><strong>${this.escapeHtml(l.http_method)}</strong> • ${this.escapeHtml(l.response_note || '')} <span style="color: #64748b;">(${this.escapeHtml(l.created_at)})</span></div>
+                                    ${l.user_agent ? `<div style="color: #64748b; word-break: break-all;">UA: <code>${this.escapeHtml(l.user_agent)}</code></div>` : ''}
                                     ${l.query_string ? `<div style="color: #475569; word-break: break-all;">Query: <code>${this.escapeHtml(l.query_string)}</code></div>` : ''}
                                     ${l.raw_body ? `<div style="color: #334155; word-break: break-all;">Body: <code>${this.escapeHtml(l.raw_body)}</code></div>` : ''}
                                 </div>

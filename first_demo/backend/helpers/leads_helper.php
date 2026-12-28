@@ -123,6 +123,9 @@ function ensureCallLeadsTables(PDO $pdo): void {
                 KEY `idx_clwl_created` (`created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
+        try {
+            $pdo->exec("ALTER TABLE `call_lead_webhook_logs` ADD COLUMN `user_agent` VARCHAR(255) DEFAULT NULL AFTER `content_type`");
+        } catch (PDOException $ign) {}
 
         $pdo->prepare("
             INSERT IGNORE INTO `call_lead_settings` (`setting_key`, `setting_value`) VALUES
@@ -139,18 +142,19 @@ function ensureCallLeadsTables(PDO $pdo): void {
 /**
  * Safely log incoming webhook requests for troubleshooting handshake issues.
  */
-function logCallLeadWebhookHit(string $method, string $query, string $contentType, string $rawBody, string $note = ''): void {
+function logCallLeadWebhookHit(string $method, string $query, string $contentType, string $rawBody, string $note = '', string $userAgent = ''): void {
     try {
         $pdo = getDBConnection();
         ensureCallLeadsTables($pdo);
         $stmt = $pdo->prepare("
-            INSERT INTO call_lead_webhook_logs (http_method, query_string, content_type, raw_body, response_note)
-            VALUES (:m, :q, :ct, :b, :n)
+            INSERT INTO call_lead_webhook_logs (http_method, query_string, content_type, user_agent, raw_body, response_note)
+            VALUES (:m, :q, :ct, :ua, :b, :n)
         ");
         $stmt->execute([
             ':m'  => substr($method, 0, 16),
             ':q'  => substr($query, 0, 1500),
             ':ct' => substr($contentType, 0, 120),
+            ':ua' => substr($userAgent, 0, 255),
             ':b'  => substr($rawBody, 0, 2000),
             ':n'  => substr($note, 0, 255),
         ]);

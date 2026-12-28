@@ -23,18 +23,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 $queryStr    = (string)($_SERVER['QUERY_STRING'] ?? '');
 $contentType = (string)($_SERVER['CONTENT_TYPE'] ?? '');
+$userAgent   = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
 
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $challenge = $_GET['hub_challenge'] ?? ($_GET['challenge'] ?? ($_GET['hub.challenge'] ?? ''));
+/**
+ * Find any challenge parameter/value recursively in query or JSON payload.
+ */
+function findChallengeValue(array $arr): string {
+    foreach ($arr as $k => $v) {
+        if (is_string($k) && stripos($k, 'challenge') !== false && !is_array($v) && !is_object($v)) {
+            $val = trim((string)$v);
+            if ($val !== '') return $val;
+        }
+        if (is_array($v)) {
+            $nested = findChallengeValue($v);
+            if ($nested !== '') return $nested;
+        }
+    }
+    return '';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET' || $_SERVER['REQUEST_METHOD'] === 'HEAD') {
+    $challenge = findChallengeValue($_GET);
 
     // Also parse raw query string in case a client passes literal dots or encoded keys
     if ($challenge === '' && $queryStr !== '') {
         parse_str($queryStr, $rawQuery);
-        $challenge = $rawQuery['hub_challenge'] ?? ($rawQuery['challenge'] ?? ($rawQuery['hub_challenge_token'] ?? ''));
+        if (is_array($rawQuery)) {
+            $challenge = findChallengeValue($rawQuery);
+        }
     }
 
     if ($challenge !== '') {
-        logCallLeadWebhookHit('GET', $queryStr, $contentType, '', 'Echoed GET challenge: ' . $challenge);
+        logCallLeadWebhookHit($_SERVER['REQUEST_METHOD'], $queryStr, $contentType, '', 'Echoed challenge: ' . $challenge, $userAgent);
         if (ob_get_length()) {
             ob_clean();
         }
@@ -44,8 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         exit;
     }
 
-    logCallLeadWebhookHit('GET', $queryStr, $contentType, '', 'Bare GET health check');
-    // Bare GET health check from Click2Api Title/URL webhook form
+    logCallLeadWebhookHit($_SERVER['REQUEST_METHOD'], $queryStr, $contentType, '', 'Bare health check', $userAgent);
     http_response_code(200);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['success' => true, 'message' => 'Hungrily WhatsApp webhook endpoint is active.']);
@@ -66,9 +85,9 @@ if (!is_array($payload)) {
 }
 
 // Handle POST challenge verification requests (body or query string)
-$queryChallenge = $_GET['hub_challenge'] ?? ($_GET['challenge'] ?? ($_GET['hub.challenge'] ?? ''));
+$queryChallenge = findChallengeValue($_GET);
 if ($queryChallenge !== '') {
-    logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Echoed POST query challenge');
+    logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Echoed POST query challenge', $userAgent);
     if (ob_get_length()) {
         ob_clean();
     }
@@ -78,20 +97,19 @@ if ($queryChallenge !== '') {
     exit;
 }
 
-$postChallenge = $payload['challenge']
-    ?? ($payload['hub_challenge'] ?? ($payload['hub.challenge'] ?? ($payload['hub']['challenge'] ?? ($payload['data']['challenge'] ?? ''))));
+$postChallenge = findChallengeValue($payload);
 if ($postChallenge !== '' && empty($payload['entry']) && empty($payload['from']) && empty($payload['phone']) && empty($payload['messages'])) {
-    logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Echoed POST JSON challenge');
+    logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Echoed POST JSON challenge', $userAgent);
     if (ob_get_length()) {
         ob_clean();
     }
     http_response_code(200);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['challenge' => $postChallenge, 'status' => 'verified']);
+    echo json_encode(['challenge' => $postChallenge]);
     exit;
 }
 
-logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Processed POST webhook event');
+logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Processed POST webhook event', $userAgent);
 
 /**
  * Extract readable text + type from Meta message object.

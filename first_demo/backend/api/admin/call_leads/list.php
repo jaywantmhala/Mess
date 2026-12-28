@@ -152,10 +152,10 @@ try {
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $host   = $_SERVER['HTTP_HOST'] ?? 'hungrilyfoods.com';
         $recentLogs = $pdo->query("
-            SELECT id, http_method, query_string, content_type, raw_body, response_note, created_at
+            SELECT id, http_method, query_string, content_type, user_agent, raw_body, response_note, created_at
             FROM call_lead_webhook_logs
             ORDER BY id DESC
-            LIMIT 8
+            LIMIT 10
         ")->fetchAll(PDO::FETCH_ASSOC);
         $settings = [
             'auto_assign_round_robin' => getCallLeadSetting($pdo, 'auto_assign_round_robin', '0') === '1',

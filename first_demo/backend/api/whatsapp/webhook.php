@@ -21,17 +21,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
+$queryStr    = (string)($_SERVER['QUERY_STRING'] ?? '');
+$contentType = (string)($_SERVER['CONTENT_TYPE'] ?? '');
+
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $challenge = $_GET['hub_challenge'] ?? ($_GET['challenge'] ?? ($_GET['hub.challenge'] ?? ''));
-    $verifyToken = $_GET['hub_verify_token'] ?? ($_GET['verify_token'] ?? ($_GET['hub.verify_token'] ?? ''));
 
     // Also parse raw query string in case a client passes literal dots or encoded keys
-    if ($challenge === '' && !empty($_SERVER['QUERY_STRING'])) {
-        parse_str($_SERVER['QUERY_STRING'], $rawQuery);
+    if ($challenge === '' && $queryStr !== '') {
+        parse_str($queryStr, $rawQuery);
         $challenge = $rawQuery['hub_challenge'] ?? ($rawQuery['challenge'] ?? ($rawQuery['hub_challenge_token'] ?? ''));
     }
 
     if ($challenge !== '') {
+        logCallLeadWebhookHit('GET', $queryStr, $contentType, '', 'Echoed GET challenge: ' . $challenge);
         if (ob_get_length()) {
             ob_clean();
         }
@@ -41,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         exit;
     }
 
+    logCallLeadWebhookHit('GET', $queryStr, $contentType, '', 'Bare GET health check');
     // Bare GET health check from Click2Api Title/URL webhook form
     http_response_code(200);
     header('Content-Type: application/json; charset=utf-8');
@@ -61,23 +65,33 @@ if (!is_array($payload)) {
     $payload = $_POST ?: [];
 }
 
-// Handle POST challenge verification requests (when provider only accepts Title + URL)
-$postChallenge = $payload['challenge']
-    ?? ($payload['hub_challenge'] ?? ($payload['hub.challenge'] ?? ($payload['hub']['challenge'] ?? '')));
-if ($postChallenge !== '' && empty($payload['entry']) && empty($payload['from']) && empty($payload['phone']) && empty($payload['messages'])) {
+// Handle POST challenge verification requests (body or query string)
+$queryChallenge = $_GET['hub_challenge'] ?? ($_GET['challenge'] ?? ($_GET['hub.challenge'] ?? ''));
+if ($queryChallenge !== '') {
+    logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Echoed POST query challenge');
     if (ob_get_length()) {
         ob_clean();
     }
     http_response_code(200);
-    if (($payload['type'] ?? '') === 'url_verification') {
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['challenge' => $postChallenge]);
-    } else {
-        header('Content-Type: text/plain; charset=utf-8');
-        echo (string)$postChallenge;
-    }
+    header('Content-Type: text/plain; charset=utf-8');
+    echo (string)$queryChallenge;
     exit;
 }
+
+$postChallenge = $payload['challenge']
+    ?? ($payload['hub_challenge'] ?? ($payload['hub.challenge'] ?? ($payload['hub']['challenge'] ?? ($payload['data']['challenge'] ?? ''))));
+if ($postChallenge !== '' && empty($payload['entry']) && empty($payload['from']) && empty($payload['phone']) && empty($payload['messages'])) {
+    logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Echoed POST JSON challenge');
+    if (ob_get_length()) {
+        ob_clean();
+    }
+    http_response_code(200);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['challenge' => $postChallenge, 'status' => 'verified']);
+    exit;
+}
+
+logCallLeadWebhookHit('POST', $queryStr, $contentType, $rawBody, 'Processed POST webhook event');
 
 /**
  * Extract readable text + type from Meta message object.

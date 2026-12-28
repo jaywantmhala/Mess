@@ -110,6 +110,20 @@ function ensureCallLeadsTables(PDO $pdo): void {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
 
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `call_lead_webhook_logs` (
+                `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `http_method`   VARCHAR(16)  NOT NULL DEFAULT 'GET',
+                `query_string`  TEXT         DEFAULT NULL,
+                `content_type`  VARCHAR(120) DEFAULT NULL,
+                `raw_body`      TEXT         DEFAULT NULL,
+                `response_note` VARCHAR(255) DEFAULT NULL,
+                `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_clwl_created` (`created_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+
         $pdo->prepare("
             INSERT IGNORE INTO `call_lead_settings` (`setting_key`, `setting_value`) VALUES
             ('auto_assign_round_robin', '0'),
@@ -119,6 +133,29 @@ function ensureCallLeadsTables(PDO $pdo): void {
         $done = true;
     } catch (PDOException $e) {
         error_log('[Calling CRM Schema Error] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Safely log incoming webhook requests for troubleshooting handshake issues.
+ */
+function logCallLeadWebhookHit(string $method, string $query, string $contentType, string $rawBody, string $note = ''): void {
+    try {
+        $pdo = getDBConnection();
+        ensureCallLeadsTables($pdo);
+        $stmt = $pdo->prepare("
+            INSERT INTO call_lead_webhook_logs (http_method, query_string, content_type, raw_body, response_note)
+            VALUES (:m, :q, :ct, :b, :n)
+        ");
+        $stmt->execute([
+            ':m'  => substr($method, 0, 16),
+            ':q'  => substr($query, 0, 1500),
+            ':ct' => substr($contentType, 0, 120),
+            ':b'  => substr($rawBody, 0, 2000),
+            ':n'  => substr($note, 0, 255),
+        ]);
+    } catch (Throwable $e) {
+        error_log('[Webhook Log Warning] ' . $e->getMessage());
     }
 }
 

@@ -151,12 +151,19 @@ try {
 
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $host   = $_SERVER['HTTP_HOST'] ?? 'hungrilyfoods.com';
+        $recentLogs = $pdo->query("
+            SELECT id, http_method, query_string, content_type, raw_body, response_note, created_at
+            FROM call_lead_webhook_logs
+            ORDER BY id DESC
+            LIMIT 8
+        ")->fetchAll(PDO::FETCH_ASSOC);
         $settings = [
             'auto_assign_round_robin' => getCallLeadSetting($pdo, 'auto_assign_round_robin', '0') === '1',
             'webhook_url'             => $scheme . '://' . $host . '/api/whatsapp/webhook',
             'webhook_verify_token'    => getCallLeadSetting($pdo, 'webhook_verify_token', CLICK2API_WEBHOOK_VERIFY_TOKEN),
             'phone_number_id'         => CLICK2API_PHONE_NUMBER_ID,
             'waba_id'                 => CLICK2API_WABA_ID,
+            'recent_logs'             => $recentLogs,
         ];
     }
 

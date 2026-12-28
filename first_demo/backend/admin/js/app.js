@@ -15545,11 +15545,29 @@ LIVE WHATSAPP PREVIEW
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; font-size: 12.5px;">
                     <div><strong>Connected Phone Number ID:</strong> <code>${this.escapeHtml(s.phone_number_id || '1287190077807333')}</code></div>
                     <div style="margin-top: 4px;"><strong>WABA ID:</strong> <code>${this.escapeHtml(s.waba_id || '1733116517743962')}</code></div>
-                    <div style="margin-top: 10px;">
+                    <div style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;">
                         <button type="button" class="btn btn-primary btn-sm" onclick="app.triggerTestWebhookLead()">
                             <i class="fa-solid fa-flask"></i> Simulate Test WhatsApp Lead
                         </button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="app.fetchCallLeads().then(() => app.openWhatsAppWebhookSetupModal())">
+                            <i class="fa-solid fa-rotate"></i> Refresh Webhook Logs
+                        </button>
                     </div>
+                </div>
+
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
+                    <div style="font-size: 12px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">Recent Webhook Requests (Live Server Logs)</div>
+                    ${Array.isArray(s.recent_logs) && s.recent_logs.length > 0
+                        ? `<div style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
+                            ${s.recent_logs.map(l => `
+                                <div style="font-size: 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px;">
+                                    <div><strong>${this.escapeHtml(l.http_method)}</strong> • ${this.escapeHtml(l.response_note || '')} <span style="color: #64748b;">(${this.escapeHtml(l.created_at)})</span></div>
+                                    ${l.query_string ? `<div style="color: #475569; word-break: break-all;">Query: <code>${this.escapeHtml(l.query_string)}</code></div>` : ''}
+                                    ${l.raw_body ? `<div style="color: #334155; word-break: break-all;">Body: <code>${this.escapeHtml(l.raw_body)}</code></div>` : ''}
+                                </div>
+                            `).join('')}
+                           </div>`
+                        : `<div style="font-size: 11.5px; color: #64748b;">No webhook requests logged yet.</div>`}
                 </div>
             </div>
         `;

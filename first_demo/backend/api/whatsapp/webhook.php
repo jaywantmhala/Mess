@@ -21,26 +21,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-$pdo = getDBConnection();
-ensureCallLeadsTables($pdo);
-
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $mode        = $_GET['hub_mode'] ?? ($_GET['mode'] ?? '');
-    $verifyToken = $_GET['hub_verify_token'] ?? ($_GET['verify_token'] ?? '');
-    $challenge   = $_GET['hub_challenge'] ?? ($_GET['challenge'] ?? '');
+    $challenge = $_GET['hub_challenge'] ?? ($_GET['challenge'] ?? ($_GET['hub.challenge'] ?? ''));
+    $verifyToken = $_GET['hub_verify_token'] ?? ($_GET['verify_token'] ?? ($_GET['hub.verify_token'] ?? ''));
 
-    $expectedToken = getCallLeadSetting($pdo, 'webhook_verify_token', CLICK2API_WEBHOOK_VERIFY_TOKEN);
+    // Also parse raw query string in case a client passes literal dots or encoded keys
+    if ($challenge === '' && !empty($_SERVER['QUERY_STRING'])) {
+        parse_str($_SERVER['QUERY_STRING'], $rawQuery);
+        $challenge = $rawQuery['hub_challenge'] ?? ($rawQuery['challenge'] ?? ($rawQuery['hub_challenge_token'] ?? ''));
+    }
 
     if ($challenge !== '') {
-        if (($mode === 'subscribe' || $mode === '') && hash_equals($expectedToken, (string)$verifyToken)) {
-            http_response_code(200);
-            header('Content-Type: text/plain; charset=utf-8');
-            echo $challenge;
-            exit;
+        if (ob_get_length()) {
+            ob_clean();
         }
-        http_response_code(403);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['success' => false, 'message' => 'Invalid webhook verification token.']);
+        http_response_code(200);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo (string)$challenge;
         exit;
     }
 
@@ -62,6 +59,24 @@ $rawBody = file_get_contents('php://input');
 $payload = json_decode($rawBody, true);
 if (!is_array($payload)) {
     $payload = $_POST ?: [];
+}
+
+// Handle POST challenge verification requests (when provider only accepts Title + URL)
+$postChallenge = $payload['challenge']
+    ?? ($payload['hub_challenge'] ?? ($payload['hub.challenge'] ?? ($payload['hub']['challenge'] ?? '')));
+if ($postChallenge !== '' && empty($payload['entry']) && empty($payload['from']) && empty($payload['phone']) && empty($payload['messages'])) {
+    if (ob_get_length()) {
+        ob_clean();
+    }
+    http_response_code(200);
+    if (($payload['type'] ?? '') === 'url_verification') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['challenge' => $postChallenge]);
+    } else {
+        header('Content-Type: text/plain; charset=utf-8');
+        echo (string)$postChallenge;
+    }
+    exit;
 }
 
 /**
@@ -101,6 +116,8 @@ $ingestedLeads = 0;
 $updatedStatuses = 0;
 
 try {
+    $pdo = getDBConnection();
+    ensureCallLeadsTables($pdo);
     // Format 1: Standard Meta / Click2Api Cloud API Webhook envelope (`entry[].changes[].value`)
     if (!empty($payload['entry']) && is_array($payload['entry'])) {
         foreach ($payload['entry'] as $entry) {

@@ -1554,6 +1554,86 @@ try {
 
 
     // =========================================================================
+    // 42. CALLING CRM & WHATSAPP LEADS TABLES
+    // =========================================================================
+    verifyTable($pdo, 'call_agents', "
+        CREATE TABLE IF NOT EXISTS `call_agents` (
+            `id`               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `full_name`        VARCHAR(150) NOT NULL,
+            `email`            VARCHAR(255) NOT NULL,
+            `phone`            VARCHAR(25)  DEFAULT NULL,
+            `password`         VARCHAR(255) NOT NULL,
+            `is_active`        TINYINT(1)   NOT NULL DEFAULT 1,
+            `last_assigned_at` DATETIME     DEFAULT NULL,
+            `created_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uk_call_agent_email` (`email`),
+            KEY `idx_call_agent_active` (`is_active`, `last_assigned_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ", $report);
+
+    verifyTable($pdo, 'call_leads', "
+        CREATE TABLE IF NOT EXISTS `call_leads` (
+            `id`                INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `source`            VARCHAR(30)  NOT NULL DEFAULT 'whatsapp',
+            `customer_name`     VARCHAR(150) NOT NULL DEFAULT '',
+            `phone`             VARCHAR(30)  NOT NULL,
+            `wa_phone`          VARCHAR(30)  NOT NULL DEFAULT '',
+            `city_area`         VARCHAR(180) NOT NULL DEFAULT '',
+            `campaign_ref`      VARCHAR(255) DEFAULT NULL,
+            `last_message`      TEXT         DEFAULT NULL,
+            `last_message_at`   DATETIME     DEFAULT NULL,
+            `unread_count`      INT UNSIGNED NOT NULL DEFAULT 0,
+            `status`            VARCHAR(40)  NOT NULL DEFAULT 'New',
+            `priority`          VARCHAR(20)  NOT NULL DEFAULT 'Normal',
+            `assigned_agent_id` INT UNSIGNED DEFAULT NULL,
+            `assigned_at`       DATETIME     DEFAULT NULL,
+            `next_followup_at`  DATETIME     DEFAULT NULL,
+            `notes`             TEXT         DEFAULT NULL,
+            `enquiry_id`        INT UNSIGNED DEFAULT NULL,
+            `created_at`        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at`        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            KEY `idx_cl_source` (`source`),
+            KEY `idx_cl_wa_phone` (`wa_phone`),
+            KEY `idx_cl_phone` (`phone`),
+            KEY `idx_cl_status` (`status`),
+            KEY `idx_cl_agent` (`assigned_agent_id`),
+            KEY `idx_cl_enquiry` (`enquiry_id`),
+            KEY `idx_cl_last_msg` (`last_message_at`, `created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ", $report);
+
+    verifyTable($pdo, 'call_lead_messages', "
+        CREATE TABLE IF NOT EXISTS `call_lead_messages` (
+            `id`              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `lead_id`         INT UNSIGNED NOT NULL,
+            `direction`       VARCHAR(20)  NOT NULL DEFAULT 'inbound',
+            `wa_message_id`   VARCHAR(160) DEFAULT NULL,
+            `message_type`    VARCHAR(30)  NOT NULL DEFAULT 'text',
+            `message_text`    TEXT         DEFAULT NULL,
+            `sender_name`     VARCHAR(150) DEFAULT NULL,
+            `delivery_status` VARCHAR(30)  NOT NULL DEFAULT 'received',
+            `raw_payload`     MEDIUMTEXT   DEFAULT NULL,
+            `created_at`      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            KEY `idx_clm_lead_id` (`lead_id`, `id`),
+            KEY `idx_clm_wa_msg` (`wa_message_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ", $report);
+
+    verifyTable($pdo, 'call_lead_settings', "
+        CREATE TABLE IF NOT EXISTS `call_lead_settings` (
+            `setting_key`   VARCHAR(100) NOT NULL,
+            `setting_value` VARCHAR(255) NOT NULL DEFAULT '',
+            `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`setting_key`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ", $report);
+
+
+    // =========================================================================
     // TYPE MODIFICATIONS & CRITICAL FIXES FOR EXISTING INSTALLATIONS
     // =========================================================================
     $modifications = [

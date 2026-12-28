@@ -709,6 +709,88 @@ class ApiService {
         });
     }
 
+    /* ── Calling & WhatsApp Leads CRM ────────────────────────────────────── */
+
+    async getCallLeads(params = {}) {
+        const query = new URLSearchParams();
+        for (const [key, val] of Object.entries(params)) {
+            if (val !== undefined && val !== null && val !== '') {
+                query.append(key, val);
+            }
+        }
+        return await this.request(`/admin/call-leads/list?${query.toString()}`, {
+            method: 'GET'
+        });
+    }
+
+    async getCallLeadDetails(id) {
+        return await this.request(`/admin/call-leads/details?id=${encodeURIComponent(id)}`, {
+            method: 'GET'
+        });
+    }
+
+    async createCallLead(payload) {
+        return await this.request('/admin/call-leads/create', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    }
+
+    async assignCallLeads(leadIds, agentId) {
+        return await this.request('/admin/call-leads/assign', {
+            method: 'POST',
+            body: JSON.stringify({ lead_ids: leadIds, agent_id: agentId })
+        });
+    }
+
+    async updateCallLeadStatus(payload) {
+        return await this.request('/admin/call-leads/status', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    }
+
+    async replyToCallLeadWhatsApp(leadId, message) {
+        return await this.request('/admin/call-leads/reply', {
+            method: 'POST',
+            body: JSON.stringify({ lead_id: leadId, message })
+        });
+    }
+
+    async deleteCallLead(id) {
+        return await this.request('/admin/call-leads/delete', {
+            method: 'POST',
+            body: JSON.stringify({ id })
+        });
+    }
+
+    async syncWebsiteEnquiriesToLeads() {
+        return await this.request('/admin/call-leads/sync-enquiries', {
+            method: 'POST',
+            body: JSON.stringify({})
+        });
+    }
+
+    async getCallAgents() {
+        return await this.request('/admin/call-leads/agents', {
+            method: 'GET'
+        });
+    }
+
+    async saveCallAgentAction(payload) {
+        return await this.request('/admin/call-leads/agents', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    }
+
+    async updateCallLeadSettings(payload) {
+        return await this.request('/admin/call-leads/settings', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    }
+
     /* ── Database Schema Migration & Auto-Refresh ───────────────────────────── */
 
     async migrateDatabase() {

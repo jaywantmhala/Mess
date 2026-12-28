@@ -120,6 +120,12 @@
                         </a>
                     </li>
                     <li>
+                        <a href="/call-leads" class="nav-link" data-link>
+                            <i class="fa-solid fa-phone-volume" style="color: #0ea5e9;"></i>
+                            <span>Calling & WA Leads</span>
+                        </a>
+                    </li>
+                    <li>
                         <a href="/notifications" class="nav-link" data-link>
                             <i class="fa-solid fa-bell"></i>
                             <span>Push Notifications</span>

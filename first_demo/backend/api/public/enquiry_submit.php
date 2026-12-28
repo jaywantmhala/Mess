@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
+require_once __DIR__ . '/../../helpers/leads_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -89,6 +90,23 @@ try {
     ]);
 
     $insertedId = (int)$pdo->lastInsertId();
+
+    try {
+        $cityArea = implode(', ', array_filter([$area, $taluka, $district, $state]));
+        upsertCallLead($pdo, [
+            'source'           => 'website',
+            'customer_name'    => $name,
+            'phone'            => $phone,
+            'city_area'        => $cityArea,
+            'message_text'     => ($notes !== null && $notes !== '') ? $notes : ('Website enquiry: ' . $cityArea),
+            'message_type'     => 'enquiry',
+            'notes'            => $notes !== '' ? $notes : null,
+            'enquiry_id'       => $insertedId,
+            'increment_unread' => true,
+        ]);
+    } catch (Throwable $leadErr) {
+        error_log('[Website Enquiry -> Call Lead Sync Warning] ' . $leadErr->getMessage());
+    }
 
     sendSuccess('Thank you! Your enquiry has been received successfully. Our team will contact you shortly.', [
         'id'         => $insertedId,

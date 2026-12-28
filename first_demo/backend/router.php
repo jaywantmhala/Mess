@@ -103,7 +103,7 @@ if (strpos($uri, '/uploads/') === 0) {
     serveStaticFile(__DIR__ . $uri);
 }
 
-    $adminSpaRoutes = ['/admin', '/dashboard', '/vendors', '/payouts', '/revenue', '/users', '/drivers', '/delivery-tracking', '/areas', '/subscriptions', '/notifications', '/whatsapp', '/profile', '/enquiries'];
+    $adminSpaRoutes = ['/admin', '/dashboard', '/vendors', '/payouts', '/revenue', '/users', '/drivers', '/delivery-tracking', '/areas', '/subscriptions', '/notifications', '/whatsapp', '/profile', '/enquiries', '/call-leads'];
     if ($uri === '/admin' || strpos($uri, '/admin/') === 0 || $uri === '/admin/index.php' || in_array($uri, $adminSpaRoutes)) {
         $adminIndex = __DIR__ . '/admin/index.php';
         if (file_exists($adminIndex)) {
@@ -373,6 +373,21 @@ $routes = [
     'GET  /api/admin/enquiries'               => __DIR__ . '/api/admin/enquiries/list.php',
     'POST /api/admin/enquiries/status'        => __DIR__ . '/api/admin/enquiries/status.php',
     'POST /api/admin/enquiries/delete'        => __DIR__ . '/api/admin/enquiries/delete.php',
+
+    // ── WhatsApp Webhook & Calling CRM Leads ──────────────────────────────
+    'GET  /api/whatsapp/webhook'              => __DIR__ . '/api/whatsapp/webhook.php',
+    'POST /api/whatsapp/webhook'              => __DIR__ . '/api/whatsapp/webhook.php',
+    'GET  /api/admin/call-leads/list'         => __DIR__ . '/api/admin/call_leads/list.php',
+    'GET  /api/admin/call-leads/details'      => __DIR__ . '/api/admin/call_leads/details.php',
+    'POST /api/admin/call-leads/create'       => __DIR__ . '/api/admin/call_leads/create.php',
+    'POST /api/admin/call-leads/assign'       => __DIR__ . '/api/admin/call_leads/assign.php',
+    'POST /api/admin/call-leads/status'       => __DIR__ . '/api/admin/call_leads/status.php',
+    'POST /api/admin/call-leads/reply'        => __DIR__ . '/api/admin/call_leads/reply.php',
+    'POST /api/admin/call-leads/delete'       => __DIR__ . '/api/admin/call_leads/delete.php',
+    'POST /api/admin/call-leads/sync-enquiries' => __DIR__ . '/api/admin/call_leads/sync_enquiries.php',
+    'GET  /api/admin/call-leads/agents'       => __DIR__ . '/api/admin/call_leads/agents.php',
+    'POST /api/admin/call-leads/agents'       => __DIR__ . '/api/admin/call_leads/agents.php',
+    'POST /api/admin/call-leads/settings'     => __DIR__ . '/api/admin/call_leads/settings.php',
 ];
 
 foreach ($routes as $pattern => $file) {

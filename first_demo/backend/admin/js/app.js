@@ -126,6 +126,11 @@ class App {
         this.payoutQuery = { search: '', status: 'all', page: 1, limit: 15 };
         this.enquiriesQuery = { search: '', status: 'all', state: 'all', district: 'all', taluka: 'all', area: 'all', date_filter: 'all', start_date: '', end_date: '', page: 1, limit: 15 };
         this.currentEnquiries = [];
+        this.callLeadsQuery = { source: 'all', status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+        this.currentCallLeads = [];
+        this.callAgentsList = [];
+        this.callLeadSettings = {};
+        this.selectedCallLeadIds = new Set();
         this.activePayoutSubTab = 'contacts';
         this.currentRazorpayContacts = [];
         
@@ -251,14 +256,20 @@ class App {
             return;
         }
 
+        const isCallAgent = this.getCurrentPanelRole() === 'call_agent';
+
         if (isAuthenticated && isAuthRoute) {
-            this.currentPath = "/admin/dashboard";
+            this.currentPath = isCallAgent ? "/admin/call-leads" : "/admin/dashboard";
             if (authContainer) authContainer.classList.add("hidden");
             if (appContainer) appContainer.classList.remove("hidden");
             this.updateSidebarActiveState();
             this.updateProfileTopbar();
             await this.renderContentView();
             return;
+        }
+
+        if (isAuthenticated && isCallAgent && this.currentPath !== "/admin/call-leads") {
+            this.currentPath = "/admin/call-leads";
         }
 
         if (isAuthRoute) {
@@ -296,21 +307,49 @@ class App {
         });
     }
 
+    getCurrentPanelRole() {
+        const raw = localStorage.getItem('omni_admin_user');
+        if (!raw) return 'admin';
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed.role || 'admin';
+        } catch (e) {
+            return 'admin';
+        }
+    }
+
     /**
-     * Populate profile avatar & name in topbar
+     * Populate profile avatar & name in topbar and scope sidebar by role
      */
     updateProfileTopbar() {
         const adminData = localStorage.getItem('omni_admin_user');
+        let role = 'admin';
         if (adminData) {
             try {
                 const admin = JSON.parse(adminData);
+                role = admin.role || 'admin';
                 document.getElementById('admin-display-name').textContent = admin.full_name || 'Admin';
                 const firstChar = (admin.full_name || 'A').charAt(0).toUpperCase();
                 document.getElementById('admin-avatar-char').textContent = firstChar;
+                const roleEl = document.querySelector('.admin-role');
+                if (roleEl) {
+                    roleEl.textContent = role === 'call_agent' ? 'Call Care Agent' : 'System Administrator';
+                }
             } catch (e) {
                 console.error(e);
             }
         }
+
+        const navItems = document.querySelectorAll('.sidebar-nav li');
+        navItems.forEach((li) => {
+            const a = li.querySelector('a[data-link]');
+            if (!a) return;
+            if (role === 'call_agent') {
+                li.style.display = a.getAttribute('href') === '/call-leads' ? '' : 'none';
+            } else {
+                li.style.display = '';
+            }
+        });
     }
 
     /**
@@ -537,6 +576,10 @@ class App {
             else if (cleanRoute === '/enquiries') {
                 pageTitle.textContent = 'Website Customer Enquiries';
                 await this.loadEnquiriesView(viewContainer);
+            }
+            else if (cleanRoute === '/call-leads') {
+                pageTitle.textContent = 'Calling & WhatsApp Leads';
+                await this.loadCallLeadsView(viewContainer);
             }
             else {
                 // fallback
@@ -2943,9 +2986,10 @@ class App {
 
         this.showLoader(true);
         try {
-            await api.login(email, password);
+            const res = await api.login(email, password);
+            const role = res?.data?.admin?.role || this.getCurrentPanelRole();
             this.showToast('Login successful. Welcome!', 'success');
-            this.navigateTo('/admin/dashboard');
+            this.navigateTo(role === 'call_agent' ? '/admin/call-leads' : '/admin/dashboard');
         } catch (error) {
             this.showToast(error.message, 'error');
             this.showError('password', 'Invalid email or password.');
@@ -5053,6 +5097,10 @@ class App {
                 await api.deleteEnquiry(this.selectedDeleteId);
                 this.showToast('Enquiry record deleted successfully.', 'success');
                 await this.fetchEnquiries();
+            } else if (this.selectedDeleteType === 'call_lead') {
+                await api.deleteCallLead(this.selectedDeleteId);
+                this.showToast('Lead deleted successfully.', 'success');
+                await this.fetchCallLeads();
             } else if (['city', 'pincode', 'area', 'sub_area', 'plan'].includes(this.selectedDeleteType)) {
                 await api.deleteLocation(this.selectedDeleteType, this.selectedDeleteId);
                 this.showToast(`Deleted ${this.selectedDeleteType.replace('_', ' ')} successfully.`, 'success');
@@ -14717,6 +14765,871 @@ LIVE WHATSAPP PREVIEW
         document.body.removeChild(downloadLink);
 
         this.showToast('Enquiries exported to CSV.', 'success');
+    }
+
+    /* ── Calling & WhatsApp Leads CRM ────────────────────────────────────── */
+
+    async loadCallLeadsView(container) {
+        const isAdmin = this.getCurrentPanelRole() !== 'call_agent';
+
+        container.innerHTML = `
+            <div class="view-header" style="margin-bottom: 20px;">
+                <div>
+                    <h2 style="margin: 0; font-size: 1.5rem; font-weight: 800; color: var(--text-color, #1e293b); display: flex; align-items: center; gap: 10px;">
+                        <i class="fa-solid fa-phone-volume" style="color: #0ea5e9;"></i>
+                        Calling &amp; WhatsApp Leads Inbox
+                    </h2>
+                    <p style="margin: 4px 0 0 0; font-size: 0.85rem; color: var(--text-muted, #64748b);">
+                        ${isAdmin
+                            ? 'Capture incoming WhatsApp &amp; Website leads, assign them to Call Agents, and reply directly via Click2Api WhatsApp API.'
+                            : 'View your assigned Calling &amp; WhatsApp leads, update call outcomes, and reply via WhatsApp.'}
+                    </p>
+                </div>
+                <div class="view-actions" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    ${isAdmin ? `
+                        <label style="display: inline-flex; align-items: center; gap: 8px; background: var(--bg-secondary, #fff); border: 1px solid var(--border-color, #e2e8f0); padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                            <input type="checkbox" id="cl-auto-assign-toggle" onchange="app.toggleAutoAssignRoundRobin(this.checked)">
+                            <span>Auto Round-Robin Assign</span>
+                        </label>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openCallAgentsManagerModal()">
+                            <i class="fa-solid fa-users-gear"></i> Manage Call Agents
+                        </button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openWhatsAppWebhookSetupModal()" style="border-color: #25D366; color: #15803d;">
+                            <i class="fa-brands fa-whatsapp"></i> Webhook Setup
+                        </button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.syncWebsiteEnquiriesNow()" title="Import older Website Enquiries into Leads Inbox">
+                            <i class="fa-solid fa-rotate"></i> Sync Enquiries
+                        </button>
+                        <button class="btn btn-primary btn-sm" onclick="app.openAddManualLeadModal()">
+                            <i class="fa-solid fa-plus"></i> Add Lead
+                        </button>
+                    ` : ''}
+                    <button class="btn btn-secondary btn-sm" onclick="app.fetchCallLeads()">
+                        <i class="fa-solid fa-arrows-rotate"></i> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px;">
+                <div class="stat-card" style="padding: 15px; border-left: 4px solid #0ea5e9;">
+                    <div class="stat-info">
+                        <span class="stat-label">Total Leads</span>
+                        <span class="stat-value" id="cl-stat-total" style="color: #0ea5e9; font-size: 22px;">0</span>
+                    </div>
+                    <div class="stat-icon" style="background: rgba(14,165,233,0.14); color: #0ea5e9;"><i class="fa-solid fa-inbox"></i></div>
+                </div>
+                <div class="stat-card" style="padding: 15px; border-left: 4px solid #f59e0b;">
+                    <div class="stat-info">
+                        <span class="stat-label">${isAdmin ? 'Unassigned' : 'New Assigned'}</span>
+                        <span class="stat-value" id="cl-stat-unassigned" style="color: #f59e0b; font-size: 22px;">0</span>
+                    </div>
+                    <div class="stat-icon" style="background: rgba(245,158,11,0.14); color: #f59e0b;"><i class="fa-solid fa-user-clock"></i></div>
+                </div>
+                <div class="stat-card" style="padding: 15px; border-left: 4px solid #8b5cf6;">
+                    <div class="stat-info">
+                        <span class="stat-label">Called / Follow-up</span>
+                        <span class="stat-value" id="cl-stat-followup" style="color: #8b5cf6; font-size: 22px;">0</span>
+                    </div>
+                    <div class="stat-icon" style="background: rgba(139,92,246,0.14); color: #8b5cf6;"><i class="fa-solid fa-phone-flip"></i></div>
+                </div>
+                <div class="stat-card" style="padding: 15px; border-left: 4px solid #10b981;">
+                    <div class="stat-info">
+                        <span class="stat-label">Converted</span>
+                        <span class="stat-value" id="cl-stat-converted" style="color: #10b981; font-size: 22px;">0</span>
+                    </div>
+                    <div class="stat-icon" style="background: rgba(16,185,129,0.14); color: #10b981;"><i class="fa-solid fa-circle-check"></i></div>
+                </div>
+                <div class="stat-card" style="padding: 15px; border-left: 4px solid #25D366;">
+                    <div class="stat-info">
+                        <span class="stat-label">WhatsApp Leads</span>
+                        <span class="stat-value" id="cl-stat-wa" style="color: #16a34a; font-size: 22px;">0</span>
+                    </div>
+                    <div class="stat-icon" style="background: rgba(37,211,102,0.15); color: #16a34a;"><i class="fa-brands fa-whatsapp"></i></div>
+                </div>
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="filter-bar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--bg-card, #ffffff); padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border-color, #e2e8f0); margin-bottom: 14px;">
+                <div class="search-input-wrapper" style="flex: 1; min-width: 220px;">
+                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                    <input type="text" id="cl-search" class="search-input" placeholder="Search name, phone, city, message..." value="${this.escapeHtml(this.callLeadsQuery.search || '')}">
+                </div>
+
+                <select id="cl-source-filter" class="filter-select" style="min-width: 130px;">
+                    <option value="all" ${this.callLeadsQuery.source === 'all' ? 'selected' : ''}>All Sources</option>
+                    <option value="whatsapp" ${this.callLeadsQuery.source === 'whatsapp' ? 'selected' : ''}>WhatsApp</option>
+                    <option value="website" ${this.callLeadsQuery.source === 'website' ? 'selected' : ''}>Website</option>
+                    <option value="manual" ${this.callLeadsQuery.source === 'manual' ? 'selected' : ''}>Manual</option>
+                </select>
+
+                <select id="cl-status-filter" class="filter-select" style="min-width: 145px;">
+                    <option value="all" ${this.callLeadsQuery.status === 'all' ? 'selected' : ''}>All Statuses</option>
+                    <option value="New" ${this.callLeadsQuery.status === 'New' ? 'selected' : ''}>New</option>
+                    <option value="Assigned" ${this.callLeadsQuery.status === 'Assigned' ? 'selected' : ''}>Assigned</option>
+                    <option value="Called" ${this.callLeadsQuery.status === 'Called' ? 'selected' : ''}>Called</option>
+                    <option value="Follow-up" ${this.callLeadsQuery.status === 'Follow-up' ? 'selected' : ''}>Follow-up</option>
+                    <option value="Converted" ${this.callLeadsQuery.status === 'Converted' ? 'selected' : ''}>Converted</option>
+                    <option value="Not Interested" ${this.callLeadsQuery.status === 'Not Interested' ? 'selected' : ''}>Not Interested</option>
+                </select>
+
+                ${isAdmin ? `
+                    <select id="cl-agent-filter" class="filter-select" style="min-width: 165px;">
+                        <option value="all">All Call Agents</option>
+                        <option value="unassigned">Unassigned Only</option>
+                    </select>
+                ` : ''}
+
+                <select id="cl-date-filter" class="filter-select" style="min-width: 130px;">
+                    <option value="all" ${this.callLeadsQuery.date_filter === 'all' ? 'selected' : ''}>All Dates</option>
+                    <option value="today" ${this.callLeadsQuery.date_filter === 'today' ? 'selected' : ''}>Today</option>
+                    <option value="yesterday" ${this.callLeadsQuery.date_filter === 'yesterday' ? 'selected' : ''}>Yesterday</option>
+                    <option value="this_week" ${this.callLeadsQuery.date_filter === 'this_week' ? 'selected' : ''}>Last 7 Days</option>
+                    <option value="this_month" ${this.callLeadsQuery.date_filter === 'this_month' ? 'selected' : ''}>This Month</option>
+                </select>
+
+                <button class="btn btn-secondary btn-sm" id="cl-reset-filters">
+                    <i class="fa-solid fa-filter-circle-xmark"></i> Clear
+                </button>
+            </div>
+
+            ${isAdmin ? `
+                <div id="cl-bulk-bar" style="display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #eff6ff; border: 1px solid #bfdbfe; padding: 10px 16px; border-radius: 10px; margin-bottom: 14px;">
+                    <div style="font-size: 13px; font-weight: 700; color: #1e40af;">
+                        <span id="cl-selected-count">0</span> lead(s) selected
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <select id="cl-bulk-agent-select" class="filter-select" style="min-width: 180px;">
+                            <option value="">-- Choose Call Agent --</option>
+                        </select>
+                        <button class="btn btn-primary btn-sm" onclick="app.bulkAssignSelectedCallLeads()">
+                            <i class="fa-solid fa-user-check"></i> Assign Selected
+                        </button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.clearSelectedCallLeads()">Clear Selection</button>
+                    </div>
+                </div>
+            ` : ''}
+
+            <!-- Leads Table -->
+            <div class="table-responsive" style="background: var(--bg-card, #ffffff); border-radius: 12px; border: 1px solid var(--border-color, #e2e8f0); overflow: hidden;">
+                <table class="table" style="margin-bottom: 0;">
+                    <thead>
+                        <tr style="background: #f8fafc;">
+                            ${isAdmin ? `<th style="width: 36px;"><input type="checkbox" id="cl-select-all" onchange="app.toggleSelectAllCallLeads(this.checked)"></th>` : ''}
+                            <th style="width: 115px;">Lead &amp; Source</th>
+                            <th>Customer &amp; Message</th>
+                            <th>City / Area</th>
+                            <th>Call Agent</th>
+                            <th>Status &amp; Priority</th>
+                            <th style="text-align: right; width: 150px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="call-leads-tbody">
+                        <tr>
+                            <td colspan="${isAdmin ? 7 : 6}" class="text-center" style="padding: 40px;">
+                                <div class="spinner" style="margin: 0 auto; width: 30px; height: 30px;"></div>
+                                <p style="margin-top: 10px; color: var(--text-muted); font-size: 13px;">Loading Calling &amp; WhatsApp leads...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="call-leads-pagination" class="pagination-wrapper" style="margin-top: 14px;"></div>
+        `;
+
+        this.selectedCallLeadIds.clear();
+        this.bindCallLeadsEvents();
+        await this.fetchCallLeads();
+    }
+
+    bindCallLeadsEvents() {
+        const searchInput = document.getElementById('cl-search');
+        const sourceSel = document.getElementById('cl-source-filter');
+        const statusSel = document.getElementById('cl-status-filter');
+        const agentSel = document.getElementById('cl-agent-filter');
+        const dateSel = document.getElementById('cl-date-filter');
+        const resetBtn = document.getElementById('cl-reset-filters');
+
+        if (searchInput) {
+            searchInput.addEventListener('input', (e) => {
+                clearTimeout(this.debouncedSearchTimeout);
+                this.debouncedSearchTimeout = setTimeout(() => {
+                    this.callLeadsQuery.search = e.target.value.trim();
+                    this.callLeadsQuery.page = 1;
+                    this.fetchCallLeads();
+                }, 350);
+            });
+        }
+        if (sourceSel) {
+            sourceSel.addEventListener('change', (e) => {
+                this.callLeadsQuery.source = e.target.value;
+                this.callLeadsQuery.page = 1;
+                this.fetchCallLeads();
+            });
+        }
+        if (statusSel) {
+            statusSel.addEventListener('change', (e) => {
+                this.callLeadsQuery.status = e.target.value;
+                this.callLeadsQuery.page = 1;
+                this.fetchCallLeads();
+            });
+        }
+        if (agentSel) {
+            agentSel.addEventListener('change', (e) => {
+                this.callLeadsQuery.agent_id = e.target.value;
+                this.callLeadsQuery.page = 1;
+                this.fetchCallLeads();
+            });
+        }
+        if (dateSel) {
+            dateSel.addEventListener('change', (e) => {
+                this.callLeadsQuery.date_filter = e.target.value;
+                this.callLeadsQuery.page = 1;
+                this.fetchCallLeads();
+            });
+        }
+        if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+                this.callLeadsQuery = { source: 'all', status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+                if (searchInput) searchInput.value = '';
+                if (sourceSel) sourceSel.value = 'all';
+                if (statusSel) statusSel.value = 'all';
+                if (agentSel) agentSel.value = 'all';
+                if (dateSel) dateSel.value = 'all';
+                this.fetchCallLeads();
+            });
+        }
+    }
+
+    async fetchCallLeads() {
+        const tbody = document.getElementById('call-leads-tbody');
+        const isAdmin = this.getCurrentPanelRole() !== 'call_agent';
+
+        try {
+            const res = await api.getCallLeads(this.callLeadsQuery);
+            const data = res?.data || {};
+            this.currentCallLeads = data.leads || [];
+            this.callAgentsList = data.agents || [];
+            this.callLeadSettings = data.settings || {};
+
+            const sum = data.summary || {};
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = Number(val || 0).toLocaleString(); };
+            setTxt('cl-stat-total', sum.total_leads);
+            setTxt('cl-stat-unassigned', isAdmin ? sum.unassigned_count : sum.new_count);
+            setTxt('cl-stat-followup', sum.followup_count);
+            setTxt('cl-stat-converted', sum.converted_count);
+            setTxt('cl-stat-wa', sum.whatsapp_count);
+
+            const autoToggle = document.getElementById('cl-auto-assign-toggle');
+            if (autoToggle) {
+                autoToggle.checked = !!this.callLeadSettings.auto_assign_round_robin;
+            }
+
+            if (isAdmin) {
+                this.populateCallAgentDropdowns();
+            }
+
+            this.renderCallLeadsTable();
+            this.renderPagination('call-leads-pagination', data.pagination, (newPage) => {
+                this.callLeadsQuery.page = newPage;
+                this.fetchCallLeads();
+            });
+        } catch (err) {
+            console.error('Failed to fetch call leads:', err);
+            if (tbody) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="${isAdmin ? 7 : 6}" class="text-center text-danger" style="padding: 30px;">
+                            <p style="margin: 0; font-weight: 700;">Failed to load leads: ${this.escapeHtml(err.message)}</p>
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+    }
+
+    populateCallAgentDropdowns() {
+        const activeAgents = (this.callAgentsList || []).filter(a => Number(a.is_active) === 1);
+        const filterSel = document.getElementById('cl-agent-filter');
+        if (filterSel) {
+            const cur = this.callLeadsQuery.agent_id || 'all';
+            filterSel.innerHTML = `<option value="all">All Call Agents</option><option value="unassigned">Unassigned Only</option>` +
+                (this.callAgentsList || []).map(a =>
+                    `<option value="${a.id}" ${String(cur) === String(a.id) ? 'selected' : ''}>${this.escapeHtml(a.full_name)}${Number(a.is_active) === 0 ? ' (Inactive)' : ''}</option>`
+                ).join('');
+        }
+        const bulkSel = document.getElementById('cl-bulk-agent-select');
+        if (bulkSel) {
+            bulkSel.innerHTML = `<option value="">-- Choose Call Agent --</option>` +
+                activeAgents.map(a => `<option value="${a.id}">${this.escapeHtml(a.full_name)}</option>`).join('') +
+                `<option value="0">Unassign Lead(s)</option>`;
+        }
+    }
+
+    renderCallLeadsTable() {
+        const tbody = document.getElementById('call-leads-tbody');
+        const isAdmin = this.getCurrentPanelRole() !== 'call_agent';
+        if (!tbody) return;
+
+        if (!this.currentCallLeads || this.currentCallLeads.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="${isAdmin ? 7 : 6}" class="text-center" style="padding: 40px 20px;">
+                        <i class="fa-brands fa-whatsapp" style="font-size: 38px; color: #cbd5e1; margin-bottom: 10px; display: block;"></i>
+                        <div style="font-weight: 700; color: #334155;">No Calling or WhatsApp leads found</div>
+                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+                            ${isAdmin ? 'Configure the Click2Api Webhook, click "Sync Enquiries", or add a lead to get started.' : 'No leads are currently assigned to you.'}
+                        </div>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        const activeAgents = (this.callAgentsList || []).filter(a => Number(a.is_active) === 1);
+        const statuses = ['New', 'Assigned', 'Called', 'Follow-up', 'Converted', 'Not Interested'];
+
+        tbody.innerHTML = this.currentCallLeads.map(lead => {
+            const srcBadge = lead.source === 'whatsapp'
+                ? `<span class="badge" style="background: rgba(37,211,102,0.14); color: #15803d; border: 1px solid rgba(37,211,102,0.35); font-size: 11px; font-weight: 700;"><i class="fa-brands fa-whatsapp"></i> WhatsApp</span>`
+                : (lead.source === 'website'
+                    ? `<span class="badge" style="background: rgba(59,130,246,0.12); color: #1d4ed8; border: 1px solid rgba(59,130,246,0.3); font-size: 11px; font-weight: 700;"><i class="fa-solid fa-globe"></i> Website</span>`
+                    : `<span class="badge" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-size: 11px; font-weight: 700;"><i class="fa-solid fa-pen"></i> Manual</span>`);
+
+            const unreadHtml = Number(lead.unread_count || 0) > 0
+                ? `<span style="background: #ef4444; color: #fff; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px; margin-left: 4px;">${lead.unread_count} new</span>`
+                : '';
+
+            const timeRaw = lead.last_message_at || lead.created_at;
+            const timeFormatted = timeRaw ? new Date(timeRaw.replace(' ', 'T')).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+
+            const cleanPhone = (lead.phone || '').trim();
+            const msgPreview = (lead.last_message || lead.notes || '').slice(0, 75);
+
+            const agentCellHtml = isAdmin
+                ? `<select onchange="app.assignSingleCallLead(${lead.id}, this.value)" style="padding: 5px 8px; font-size: 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; max-width: 165px;">
+                        <option value="0" ${!lead.assigned_agent_id ? 'selected' : ''}>-- Unassigned --</option>
+                        ${activeAgents.map(a => `<option value="${a.id}" ${Number(lead.assigned_agent_id) === Number(a.id) ? 'selected' : ''}>${this.escapeHtml(a.full_name)}</option>`).join('')}
+                   </select>`
+                : `<span style="font-size: 12px; font-weight: 700; color: #0f172a;">${this.escapeHtml(lead.assigned_agent_name || 'Me')}</span>`;
+
+            const checked = this.selectedCallLeadIds.has(Number(lead.id)) ? 'checked' : '';
+
+            return `
+                <tr>
+                    ${isAdmin ? `<td><input type="checkbox" class="cl-row-check" data-lead-id="${lead.id}" ${checked} onchange="app.toggleCallLeadSelection(${lead.id}, this.checked)"></td>` : ''}
+                    <td>
+                        <div style="font-weight: 800; font-size: 12px; color: var(--text-muted);">#${lead.id} ${unreadHtml}</div>
+                        <div style="margin-top: 4px;">${srcBadge}</div>
+                        <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 4px;">${timeFormatted}</div>
+                    </td>
+                    <td>
+                        <div style="font-weight: 800; font-size: 13.5px; color: #0f172a;">${this.escapeHtml(lead.customer_name || 'WhatsApp Lead')}</div>
+                        <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px;">
+                            <span style="font-size: 12px; font-weight: 600; color: #334155;">${this.escapeHtml(cleanPhone)}</span>
+                            <a href="tel:${this.escapeHtml(cleanPhone)}" class="btn btn-secondary btn-sm" style="padding: 1px 6px; font-size: 10px;" title="Call Lead"><i class="fa-solid fa-phone" style="color: #10b981;"></i></a>
+                        </div>
+                        ${msgPreview ? `<div style="font-size: 11.5px; color: #64748b; margin-top: 4px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.escapeHtml(msgPreview)}</div>` : ''}
+                    </td>
+                    <td style="font-size: 12px; color: #334155;">${this.escapeHtml(lead.city_area || '-')}</td>
+                    <td>${agentCellHtml}</td>
+                    <td>
+                        <select onchange="app.quickUpdateCallLeadStatus(${lead.id}, this.value)" style="padding: 4px 8px; font-size: 11.5px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff;">
+                            ${statuses.map(st => `<option value="${st}" ${lead.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                        </select>
+                        <div style="font-size: 10.5px; margin-top: 4px; color: ${lead.priority === 'Hot' ? '#dc2626' : '#64748b'}; font-weight: 700;">
+                            Priority: ${this.escapeHtml(lead.priority || 'Normal')}
+                        </div>
+                    </td>
+                    <td style="text-align: right;">
+                        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+                            <button class="btn btn-primary btn-sm" onclick="app.openLeadConversationModal(${lead.id})" style="padding: 5px 10px; font-size: 12px;" title="Open WhatsApp Chat & Notes">
+                                <i class="fa-brands fa-whatsapp"></i> Chat / View
+                            </button>
+                            ${isAdmin ? `
+                                <button class="btn btn-danger btn-sm" onclick="app.openDeleteModal(${lead.id}, 'call_lead')" style="padding: 5px 8px; font-size: 12px; background: rgba(239,68,68,0.1); color: #ef4444; border-color: rgba(239,68,68,0.2);" title="Delete Lead">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        this.updateCallLeadBulkBar();
+    }
+
+    toggleCallLeadSelection(leadId, isChecked) {
+        if (isChecked) this.selectedCallLeadIds.add(Number(leadId));
+        else this.selectedCallLeadIds.delete(Number(leadId));
+        this.updateCallLeadBulkBar();
+    }
+
+    toggleSelectAllCallLeads(isChecked) {
+        this.selectedCallLeadIds.clear();
+        if (isChecked) {
+            (this.currentCallLeads || []).forEach(l => this.selectedCallLeadIds.add(Number(l.id)));
+        }
+        document.querySelectorAll('.cl-row-check').forEach(cb => { cb.checked = isChecked; });
+        this.updateCallLeadBulkBar();
+    }
+
+    clearSelectedCallLeads() {
+        this.selectedCallLeadIds.clear();
+        const master = document.getElementById('cl-select-all');
+        if (master) master.checked = false;
+        document.querySelectorAll('.cl-row-check').forEach(cb => { cb.checked = false; });
+        this.updateCallLeadBulkBar();
+    }
+
+    updateCallLeadBulkBar() {
+        const bar = document.getElementById('cl-bulk-bar');
+        const cnt = document.getElementById('cl-selected-count');
+        if (!bar || !cnt) return;
+        const size = this.selectedCallLeadIds.size;
+        cnt.textContent = size;
+        bar.style.display = size > 0 ? 'flex' : 'none';
+    }
+
+    async assignSingleCallLead(leadId, agentId) {
+        try {
+            const res = await api.assignCallLeads([leadId], Number(agentId || 0));
+            this.showToast(res.message || 'Lead assigned.', 'success');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Assignment failed: ' + err.message, 'error');
+            await this.fetchCallLeads();
+        }
+    }
+
+    async bulkAssignSelectedCallLeads() {
+        const sel = document.getElementById('cl-bulk-agent-select');
+        const val = sel ? sel.value : '';
+        if (val === '') {
+            this.showToast('Please select a Call Agent first.', 'warning');
+            return;
+        }
+        const ids = Array.from(this.selectedCallLeadIds);
+        if (ids.length === 0) return;
+
+        try {
+            const res = await api.assignCallLeads(ids, Number(val));
+            this.showToast(res.message || 'Leads assigned successfully.', 'success');
+            this.clearSelectedCallLeads();
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Bulk assignment failed: ' + err.message, 'error');
+        }
+    }
+
+    async quickUpdateCallLeadStatus(leadId, status) {
+        try {
+            await api.updateCallLeadStatus({ id: leadId, status });
+            this.showToast(`Lead #${leadId} updated to ${status}.`, 'success');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Failed to update status: ' + err.message, 'error');
+            await this.fetchCallLeads();
+        }
+    }
+
+    async toggleAutoAssignRoundRobin(enabled) {
+        try {
+            await api.updateCallLeadSettings({ auto_assign_round_robin: !!enabled });
+            this.showToast(`Auto Round-Robin Assign turned ${enabled ? 'ON' : 'OFF'}.`, 'success');
+        } catch (err) {
+            this.showToast('Failed to update setting: ' + err.message, 'error');
+            const toggle = document.getElementById('cl-auto-assign-toggle');
+            if (toggle) toggle.checked = !enabled;
+        }
+    }
+
+    async syncWebsiteEnquiriesNow() {
+        this.showLoader(true);
+        try {
+            const res = await api.syncWebsiteEnquiriesToLeads();
+            this.showToast(res.message || 'Synced website enquiries.', 'success');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Sync failed: ' + err.message, 'error');
+        } finally {
+            this.showLoader(false);
+        }
+    }
+
+    async openLeadConversationModal(leadId) {
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        if (!modalTitle || !modalContent) return;
+
+        modalTitle.innerHTML = `<i class="fa-brands fa-whatsapp" style="color: #25D366;"></i> Lead #${leadId} — Call &amp; WhatsApp Thread`;
+        modalContent.innerHTML = `<div style="padding: 36px; text-align: center;"><div class="spinner" style="margin: 0 auto;"></div><p style="margin-top: 10px;">Loading conversation...</p></div>`;
+        this.openModal('details-modal');
+
+        try {
+            const res = await api.getCallLeadDetails(leadId);
+            const lead = res?.data?.lead;
+            const messages = res?.data?.messages || [];
+            if (!lead) throw new Error('Lead record not found.');
+
+            const statuses = ['New', 'Assigned', 'Called', 'Follow-up', 'Converted', 'Not Interested'];
+            const priorities = ['Hot', 'Normal', 'Low'];
+            const followupVal = lead.next_followup_at ? lead.next_followup_at.replace(' ', 'T').slice(0, 16) : '';
+
+            const timelineHtml = messages.length === 0
+                ? `<div style="text-align: center; padding: 28px; color: #94a3b8; font-size: 12.5px;">No messages or call logs recorded yet.</div>`
+                : messages.map(m => {
+                    if (m.direction === 'system') {
+                        return `
+                            <div style="text-align: center; margin: 8px 0;">
+                                <span style="background: #f1f5f9; color: #475569; font-size: 11px; padding: 4px 10px; border-radius: 999px; display: inline-block;">
+                                    ${this.escapeHtml(m.message_text || '')} (${this.escapeHtml(m.created_at || '')})
+                                </span>
+                            </div>
+                        `;
+                    }
+                    const isOut = m.direction === 'outbound';
+                    return `
+                        <div style="display: flex; justify-content: ${isOut ? 'flex-end' : 'flex-start'}; margin-bottom: 10px;">
+                            <div style="max-width: 80%; background: ${isOut ? '#dcfce7' : '#ffffff'}; border: 1px solid ${isOut ? '#bbf7d0' : '#e2e8f0'}; padding: 9px 12px; border-radius: 12px;">
+                                <div style="font-size: 10.5px; font-weight: 700; color: ${isOut ? '#166534' : '#475569'}; margin-bottom: 3px;">
+                                    ${this.escapeHtml(m.sender_name || (isOut ? 'Agent' : 'Customer'))}
+                                </div>
+                                <div style="font-size: 13px; color: #0f172a; white-space: pre-wrap;">${this.escapeHtml(m.message_text || '')}</div>
+                                <div style="font-size: 10px; color: #64748b; margin-top: 4px; text-align: right;">
+                                    ${this.escapeHtml(m.created_at || '')} ${isOut ? '• ' + this.escapeHtml(m.delivery_status || '') : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+            modalContent.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px;">
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
+                            <div style="font-size: 16px; font-weight: 800; color: #0f172a;">${this.escapeHtml(lead.customer_name || 'WhatsApp Lead')}</div>
+                            <div style="font-size: 13px; font-weight: 600; color: #334155; margin-top: 4px;">
+                                <i class="fa-solid fa-phone" style="color: #10b981;"></i> ${this.escapeHtml(lead.phone || '')}
+                                &nbsp; <a href="tel:${this.escapeHtml(lead.phone || '')}" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11px;">Call Now</a>
+                            </div>
+                            <div style="font-size: 12px; color: #64748b; margin-top: 6px;">
+                                Source: <strong>${this.escapeHtml(lead.source || 'whatsapp')}</strong> • Agent: <strong>${this.escapeHtml(lead.assigned_agent_name || 'Unassigned')}</strong>
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="margin: 0;">
+                            <label class="form-label" style="font-size: 12px; font-weight: 700;">Call Status</label>
+                            <select id="cl-modal-status" class="form-control">
+                                ${statuses.map(s => `<option value="${s}" ${lead.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                            </select>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group" style="margin: 0;">
+                                <label class="form-label" style="font-size: 12px; font-weight: 700;">Priority</label>
+                                <select id="cl-modal-priority" class="form-control">
+                                    ${priorities.map(p => `<option value="${p}" ${lead.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label class="form-label" style="font-size: 12px; font-weight: 700;">City / Area</label>
+                                <input type="text" id="cl-modal-city" class="form-control" value="${this.escapeHtml(lead.city_area || '')}" placeholder="e.g. Pune / Kothrud">
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="margin: 0;">
+                            <label class="form-label" style="font-size: 12px; font-weight: 700;">Next Follow-up Date &amp; Time</label>
+                            <input type="datetime-local" id="cl-modal-followup" class="form-control" value="${this.escapeHtml(followupVal)}">
+                        </div>
+
+                        <div class="form-group" style="margin: 0;">
+                            <label class="form-label" style="font-size: 12px; font-weight: 700;">Call Notes</label>
+                            <textarea id="cl-modal-notes" class="form-control" rows="3" placeholder="Call summary, meal preference, callback timing...">${this.escapeHtml(lead.notes || '')}</textarea>
+                        </div>
+
+                        <button type="button" class="btn btn-primary" onclick="app.saveLeadDetailsFromModal(${lead.id})">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Call Update
+                        </button>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; overflow: hidden; min-height: 380px; max-height: 520px;">
+                        <div style="padding: 12px 14px; background: #ffffff; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 800; color: #0f172a; display: flex; justify-content: space-between; align-items: center;">
+                            <span><i class="fa-brands fa-whatsapp" style="color: #25D366;"></i> WhatsApp Messages &amp; Call Log</span>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="app.openLeadConversationModal(${lead.id})" style="padding: 3px 8px; font-size: 11px;"><i class="fa-solid fa-rotate"></i></button>
+                        </div>
+                        <div id="cl-modal-timeline" style="flex: 1; overflow-y: auto; padding: 12px;">
+                            ${timelineHtml}
+                        </div>
+                        <div style="padding: 10px 12px; background: #ffffff; border-top: 1px solid #e2e8f0; display: flex; gap: 8px;">
+                            <input type="text" id="cl-wa-reply-input" class="form-control" placeholder="Type WhatsApp message to send via Click2Api..." onkeypress="if(event.key==='Enter'){app.sendWhatsAppReplyToLead(${lead.id});}">
+                            <button type="button" class="btn btn-primary" onclick="app.sendWhatsAppReplyToLead(${lead.id})" style="background: #16a34a; border-color: #16a34a; white-space: nowrap;">
+                                <i class="fa-solid fa-paper-plane"></i> Send
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const tl = document.getElementById('cl-modal-timeline');
+            if (tl) tl.scrollTop = tl.scrollHeight;
+            this.fetchCallLeads();
+        } catch (err) {
+            modalContent.innerHTML = `<div class="text-danger" style="padding: 20px;">${this.escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    async saveLeadDetailsFromModal(leadId) {
+        try {
+            await api.updateCallLeadStatus({
+                id: leadId,
+                status: document.getElementById('cl-modal-status')?.value || 'New',
+                priority: document.getElementById('cl-modal-priority')?.value || 'Normal',
+                city_area: document.getElementById('cl-modal-city')?.value || '',
+                next_followup_at: document.getElementById('cl-modal-followup')?.value || '',
+                notes: document.getElementById('cl-modal-notes')?.value || ''
+            });
+            this.showToast('Lead details saved.', 'success');
+            await this.openLeadConversationModal(leadId);
+        } catch (err) {
+            this.showToast('Save failed: ' + err.message, 'error');
+        }
+    }
+
+    async sendWhatsAppReplyToLead(leadId) {
+        const input = document.getElementById('cl-wa-reply-input');
+        const msg = input ? input.value.trim() : '';
+        if (!msg) return;
+
+        input.disabled = true;
+        try {
+            const res = await api.replyToCallLeadWhatsApp(leadId, msg);
+            this.showToast(res.message || 'WhatsApp reply sent!', 'success');
+            await this.openLeadConversationModal(leadId);
+        } catch (err) {
+            this.showToast('WhatsApp send failed: ' + err.message, 'error');
+            input.disabled = false;
+        }
+    }
+
+    async openCallAgentsManagerModal() {
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        if (!modalTitle || !modalContent) return;
+
+        modalTitle.innerHTML = `<i class="fa-solid fa-users-gear text-primary"></i> Manage Call Agents`;
+        modalContent.innerHTML = `<div style="padding: 30px; text-align: center;"><div class="spinner" style="margin: 0 auto;"></div></div>`;
+        this.openModal('details-modal');
+
+        try {
+            const res = await api.getCallAgents();
+            const agents = res?.data?.agents || [];
+
+            modalContent.innerHTML = `
+                <div style="display: flex; flex-direction: column; gap: 16px;">
+                    <form onsubmit="app.createCallAgentFromModal(event)" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
+                        <h4 style="margin: 0 0 10px 0; font-size: 13.5px; font-weight: 800;">Add New Call Agent (Login via /admin/login)</h4>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
+                            <input type="text" id="ca-new-name" class="form-control" placeholder="Full Name" required>
+                            <input type="email" id="ca-new-email" class="form-control" placeholder="Agent Email" required>
+                            <input type="text" id="ca-new-phone" class="form-control" placeholder="Phone (optional)">
+                            <input type="password" id="ca-new-pass" class="form-control" placeholder="Password (min 6 chars)" minlength="6" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 10px;">
+                            <i class="fa-solid fa-user-plus"></i> Create Call Agent
+                        </button>
+                    </form>
+
+                    <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 10px;">
+                        <table class="table" style="margin: 0;">
+                            <thead>
+                                <tr style="background: #f8fafc;">
+                                    <th>Agent</th>
+                                    <th>Phone</th>
+                                    <th>Leads (Active / Converted)</th>
+                                    <th>Status</th>
+                                    <th style="text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${agents.length === 0
+                                    ? `<tr><td colspan="5" class="text-center" style="padding: 24px; color: #64748b;">No Call Agents added yet.</td></tr>`
+                                    : agents.map(a => `
+                                        <tr>
+                                            <td>
+                                                <div style="font-weight: 700;">${this.escapeHtml(a.full_name)}</div>
+                                                <div style="font-size: 11.5px; color: #64748b;">${this.escapeHtml(a.email)}</div>
+                                            </td>
+                                            <td style="font-size: 12px;">${this.escapeHtml(a.phone || '-')}</td>
+                                            <td style="font-size: 12px;"><strong>${a.total_leads || 0}</strong> total (${a.active_leads || 0} active / ${a.converted_leads || 0} converted)</td>
+                                            <td>
+                                                <span class="badge ${Number(a.is_active) === 1 ? 'badge-success' : 'badge-danger'}">${Number(a.is_active) === 1 ? 'Active' : 'Inactive'}</span>
+                                            </td>
+                                            <td style="text-align: right;">
+                                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.toggleCallAgentStatus(${a.id}, ${Number(a.is_active) === 1 ? 0 : 1})">
+                                                    ${Number(a.is_active) === 1 ? 'Deactivate' : 'Activate'}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        } catch (err) {
+            modalContent.innerHTML = `<div class="text-danger" style="padding: 20px;">${this.escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    async createCallAgentFromModal(e) {
+        e.preventDefault();
+        try {
+            const res = await api.saveCallAgentAction({
+                action: 'create',
+                full_name: document.getElementById('ca-new-name').value.trim(),
+                email: document.getElementById('ca-new-email').value.trim(),
+                phone: document.getElementById('ca-new-phone').value.trim(),
+                password: document.getElementById('ca-new-pass').value
+            });
+            this.showToast(res.message || 'Call Agent created.', 'success');
+            await this.openCallAgentsManagerModal();
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast(err.message, 'error');
+        }
+    }
+
+    async toggleCallAgentStatus(agentId, nextActive) {
+        try {
+            await api.saveCallAgentAction({ action: 'toggle', id: agentId, is_active: !!nextActive });
+            this.showToast('Call Agent status updated.', 'success');
+            await this.openCallAgentsManagerModal();
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast(err.message, 'error');
+        }
+    }
+
+    openWhatsAppWebhookSetupModal() {
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        if (!modalTitle || !modalContent) return;
+
+        const s = this.callLeadSettings || {};
+        const webhookUrl = s.webhook_url || (window.location.origin + '/api/whatsapp/webhook');
+        const verifyToken = s.webhook_verify_token || 'hungrily_wa_webhook_2026';
+
+        modalTitle.innerHTML = `<i class="fa-brands fa-whatsapp" style="color: #25D366;"></i> Click2Api WhatsApp Webhook Setup`;
+        modalContent.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px;">
+                    <div style="font-size: 13px; font-weight: 800; color: #166534; margin-bottom: 6px;">Step 1: Click2Api / Meta Panel mein Webhook URL add karein</div>
+                    <p style="font-size: 12px; color: #15803d; margin: 0 0 10px 0;">
+                        <code>crm.click2api.in</code> dashboard &rarr; WhatsApp Settings &rarr; Webhook URL mein niche wala URL &amp; Verify Token paste karein:
+                    </p>
+                    <label style="font-size: 11px; font-weight: 700; color: #334155;">Callback / Webhook URL</label>
+                    <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                        <input type="text" class="form-control" readonly value="${this.escapeHtml(webhookUrl)}" id="cl-wh-url">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${this.escapeHtml(webhookUrl)}'); app.showToast('Webhook URL copied!', 'success');">Copy</button>
+                    </div>
+                    <label style="font-size: 11px; font-weight: 700; color: #334155;">Verify Token (hub.verify_token)</label>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" class="form-control" readonly value="${this.escapeHtml(verifyToken)}" id="cl-wh-token">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${this.escapeHtml(verifyToken)}'); app.showToast('Verify token copied!', 'success');">Copy</button>
+                    </div>
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; font-size: 12.5px;">
+                    <div><strong>Connected Phone Number ID:</strong> <code>${this.escapeHtml(s.phone_number_id || '1287190077807333')}</code></div>
+                    <div style="margin-top: 4px;"><strong>WABA ID:</strong> <code>${this.escapeHtml(s.waba_id || '1733116517743962')}</code></div>
+                    <div style="margin-top: 10px;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="app.triggerTestWebhookLead()">
+                            <i class="fa-solid fa-flask"></i> Simulate Test WhatsApp Lead
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        this.openModal('details-modal');
+    }
+
+    async triggerTestWebhookLead() {
+        try {
+            const rand = Math.floor(1000 + Math.random() * 9000);
+            await api.createCallLead({
+                is_test_webhook: true,
+                customer_name: 'Test WhatsApp Customer ' + rand,
+                phone: '91980000' + rand,
+                city_area: 'Pune',
+                message_text: 'Hi, mujhe daily tiffin plan ki details chahiye!'
+            });
+            this.showToast('Test WhatsApp lead created!', 'success');
+            this.closeModal('details-modal');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Test failed: ' + err.message, 'error');
+        }
+    }
+
+    openAddManualLeadModal() {
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        if (!modalTitle || !modalContent) return;
+
+        const activeAgents = (this.callAgentsList || []).filter(a => Number(a.is_active) === 1);
+        modalTitle.innerHTML = `<i class="fa-solid fa-user-plus text-primary"></i> Add Calling Lead`;
+        modalContent.innerHTML = `
+            <form onsubmit="app.submitManualCallLead(event)" style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Customer Name</label>
+                    <input type="text" id="cl-add-name" class="form-control" placeholder="Customer full name" required>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Phone / WhatsApp Number</label>
+                    <input type="text" id="cl-add-phone" class="form-control" placeholder="10-digit mobile number" required>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">City / Area</label>
+                    <input type="text" id="cl-add-city" class="form-control" placeholder="e.g. Pune - Kothrud">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Assign Call Agent (Optional)</label>
+                    <select id="cl-add-agent" class="form-control">
+                        <option value="">-- Auto / Unassigned --</option>
+                        ${activeAgents.map(a => `<option value="${a.id}">${this.escapeHtml(a.full_name)}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Notes / Message</label>
+                    <textarea id="cl-add-notes" class="form-control" rows="2" placeholder="Requirement or call note..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Lead</button>
+            </form>
+        `;
+        this.openModal('details-modal');
+    }
+
+    async submitManualCallLead(e) {
+        e.preventDefault();
+        try {
+            await api.createCallLead({
+                source: 'manual',
+                customer_name: document.getElementById('cl-add-name').value.trim(),
+                phone: document.getElementById('cl-add-phone').value.trim(),
+                city_area: document.getElementById('cl-add-city').value.trim(),
+                assigned_agent_id: document.getElementById('cl-add-agent').value || null,
+                message_text: document.getElementById('cl-add-notes').value.trim(),
+                notes: document.getElementById('cl-add-notes').value.trim()
+            });
+            this.showToast('Lead added successfully.', 'success');
+            this.closeModal('details-modal');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Failed to add lead: ' + err.message, 'error');
+        }
     }
 }
 

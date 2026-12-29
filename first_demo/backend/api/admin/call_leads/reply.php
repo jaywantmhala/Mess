@@ -68,9 +68,14 @@ try {
             WHERE id = :id
         ")->execute([':msg' => $message, ':id' => $leadId]);
 
+        $refilledCount = in_array($lead['status'], ['New', 'Assigned'], true)
+            ? assignUnassignedPendingLeadsToOnlineAgents($pdo, 'Auto Refill Queue')
+            : 0;
+
         sendSuccess('WhatsApp reply sent successfully.', [
-            'wa_message_id' => $waMsgId,
+            'wa_message_id'   => $waMsgId,
             'delivery_status' => 'sent',
+            'refilled_count'  => $refilledCount,
         ]);
     } else {
         sendError('WhatsApp delivery failed: ' . ($sendResult['message'] ?? 'Unknown Click2Api error'), 502, [

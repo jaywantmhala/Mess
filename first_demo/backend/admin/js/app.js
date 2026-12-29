@@ -14792,6 +14792,10 @@ LIVE WHATSAPP PREVIEW
                             <span>Auto Round-Robin (Online Only)</span>
                             <span id="cl-online-agents-pill" style="background: #dcfce7; color: #166534; font-size: 10.5px; padding: 2px 7px; border-radius: 999px;">0 online</span>
                         </label>
+                        <label style="display: inline-flex; align-items: center; gap: 6px; background: var(--bg-secondary, #fff); border: 1px solid var(--border-color, #e2e8f0); padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 700;" title="Max pending (New/Assigned) leads auto-assigned to one agent at a time; auto-refills as calls finish">
+                            <span>Cap/Agent:</span>
+                            <input type="number" id="cl-max-pending-input" min="1" max="200" value="10" style="width: 54px; padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; font-weight: 700; text-align: center;" onchange="app.updateMaxPendingPerAgent(this.value)">
+                        </label>
                         <button class="btn btn-secondary btn-sm" onclick="app.openCallAgentsManagerModal()">
                             <i class="fa-solid fa-users-gear"></i> Manage Call Agents
                         </button>
@@ -15026,6 +15030,10 @@ LIVE WHATSAPP PREVIEW
             if (autoToggle) {
                 autoToggle.checked = !!this.callLeadSettings.auto_assign_round_robin;
             }
+            const capInput = document.getElementById('cl-max-pending-input');
+            if (capInput && this.callLeadSettings.max_pending_per_agent) {
+                capInput.value = this.callLeadSettings.max_pending_per_agent;
+            }
 
             if (isAdmin) {
                 this.populateCallAgentDropdowns();
@@ -15259,6 +15267,21 @@ LIVE WHATSAPP PREVIEW
             this.showToast('Failed to update setting: ' + err.message, 'error');
             const toggle = document.getElementById('cl-auto-assign-toggle');
             if (toggle) toggle.checked = !enabled;
+        }
+    }
+
+    async updateMaxPendingPerAgent(rawVal) {
+        const cap = Math.max(1, Math.min(200, parseInt(rawVal, 10) || 10));
+        try {
+            const res = await api.updateCallLeadSettings({ max_pending_per_agent: cap });
+            const qCount = res?.data?.assigned_from_queue || 0;
+            this.showToast(
+                `Per-agent pending limit set to ${cap}${qCount > 0 ? ` — ${qCount} queued lead(s) assigned!` : '.'}`,
+                'success'
+            );
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Failed to update limit: ' + err.message, 'error');
         }
     }
 

@@ -144,6 +144,7 @@ function ensureCallLeadsTables(PDO $pdo): void {
         $pdo->prepare("
             INSERT IGNORE INTO `call_lead_settings` (`setting_key`, `setting_value`) VALUES
             ('auto_assign_round_robin', '0'),
+            ('max_pending_per_agent', '10'),
             ('webhook_verify_token', :verify_token)
         ")->execute([':verify_token' => CLICK2API_WEBHOOK_VERIFY_TOKEN]);
 
@@ -241,25 +242,39 @@ function normalizeLeadPhone(string $phone): string {
 }
 
 /**
- * Pick the next currently logged-in (online & active) call agent using least-recently-assigned round robin.
- * Optional $excludeAgentId prevents re-assigning back to an agent who is going offline.
+ * Pick the next currently logged-in (online & active) call agent using least-loaded + round-robin.
+ * Enforces `max_pending_per_agent` (default 10) so 1 agent logging in early doesn't absorb the whole backlog.
  */
-function pickNextRoundRobinAgent(PDO $pdo, ?int $excludeAgentId = null): ?array {
+function pickNextRoundRobinAgent(PDO $pdo, ?int $excludeAgentId = null, bool $enforceCap = true): ?array {
+    $cap = max(0, (int)getCallLeadSetting($pdo, 'max_pending_per_agent', '10'));
+
     $sql = "
-        SELECT id, full_name, email, phone
-        FROM call_agents
-        WHERE is_active = 1
-          AND is_online = 1
+        SELECT ca.id, ca.full_name, ca.email, ca.phone,
+               COUNT(cl.id) AS pending_count
+        FROM call_agents ca
+        LEFT JOIN call_leads cl
+               ON cl.assigned_agent_id = ca.id
+              AND cl.status IN ('New', 'Assigned')
+        WHERE ca.is_active = 1
+          AND ca.is_online = 1
     ";
     $params = [];
     if ($excludeAgentId !== null && $excludeAgentId > 0) {
-        $sql .= " AND id <> :excl";
+        $sql .= " AND ca.id <> :excl";
         $params[':excl'] = $excludeAgentId;
     }
-    $sql .= " ORDER BY COALESCE(last_assigned_at, '1970-01-01 00:00:00') ASC, id ASC LIMIT 1";
+    $sql .= " GROUP BY ca.id";
+    if ($enforceCap && $cap > 0) {
+        $sql .= " HAVING pending_count < :cap";
+        $params[':cap'] = $cap;
+    }
+    $sql .= " ORDER BY pending_count ASC, COALESCE(ca.last_assigned_at, '1970-01-01 00:00:00') ASC, ca.id ASC LIMIT 1";
 
     $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v, PDO::PARAM_INT);
+    }
+    $stmt->execute();
     $agent = $stmt->fetch(PDO::FETCH_ASSOC);
     return $agent ?: null;
 }

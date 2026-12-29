@@ -103,7 +103,12 @@ try {
         ]);
     }
 
-    sendSuccess('Lead updated successfully.');
+    $refilledCount = 0;
+    if (isset($status) && in_array($lead['status'], ['New', 'Assigned'], true) && !in_array($status, ['New', 'Assigned'], true)) {
+        $refilledCount = assignUnassignedPendingLeadsToOnlineAgents($pdo, 'Auto Refill Queue');
+    }
+
+    sendSuccess('Lead updated successfully.', ['refilled_count' => $refilledCount]);
 } catch (Throwable $e) {
     sendError('Failed to update lead: ' . $e->getMessage(), 500);
 }

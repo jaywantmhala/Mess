@@ -24,12 +24,18 @@ try {
     $body = getJsonBody();
 
     $assignedFromQueue = 0;
+    if (array_key_exists('max_pending_per_agent', $body)) {
+        $cap = max(1, min(200, (int)$body['max_pending_per_agent']));
+        setCallLeadSetting($pdo, 'max_pending_per_agent', (string)$cap);
+    }
+
     if (array_key_exists('auto_assign_round_robin', $body)) {
         $enabled = !empty($body['auto_assign_round_robin']) ? '1' : '0';
         setCallLeadSetting($pdo, 'auto_assign_round_robin', $enabled);
-        if ($enabled === '1') {
-            $assignedFromQueue = assignUnassignedPendingLeadsToOnlineAgents($pdo, 'Auto Round-Robin Enabled');
-        }
+    }
+
+    if (getCallLeadSetting($pdo, 'auto_assign_round_robin', '0') === '1') {
+        $assignedFromQueue = assignUnassignedPendingLeadsToOnlineAgents($pdo, 'Auto Round-Robin Queue');
     }
 
     if (isset($body['webhook_verify_token'])) {
@@ -41,6 +47,7 @@ try {
 
     sendSuccess('Calling CRM settings updated.', [
         'auto_assign_round_robin' => getCallLeadSetting($pdo, 'auto_assign_round_robin', '0') === '1',
+        'max_pending_per_agent'   => max(1, (int)getCallLeadSetting($pdo, 'max_pending_per_agent', '10')),
         'assigned_from_queue'     => $assignedFromQueue,
         'webhook_verify_token'    => getCallLeadSetting($pdo, 'webhook_verify_token', CLICK2API_WEBHOOK_VERIFY_TOKEN),
     ]);

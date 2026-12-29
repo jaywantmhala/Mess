@@ -29,12 +29,13 @@ try {
         markCallAgentOnline($pdo, $uid, false);
     }
 
-    $source     = strtolower(trim((string)($_GET['source'] ?? 'all')));
-    $status     = trim((string)($_GET['status'] ?? 'all'));
-    $agentId    = trim((string)($_GET['agent_id'] ?? 'all'));
-    $priority   = trim((string)($_GET['priority'] ?? 'all'));
-    $search     = trim((string)($_GET['search'] ?? ''));
-    $dateFilter = strtolower(trim((string)($_GET['date_filter'] ?? 'all')));
+    $source             = strtolower(trim((string)($_GET['source'] ?? 'all')));
+    $status             = trim((string)($_GET['status'] ?? 'all'));
+    $subscriptionStatus = trim((string)($_GET['subscription_status'] ?? 'all'));
+    $agentId            = trim((string)($_GET['agent_id'] ?? 'all'));
+    $priority           = trim((string)($_GET['priority'] ?? 'all'));
+    $search             = trim((string)($_GET['search'] ?? ''));
+    $dateFilter         = strtolower(trim((string)($_GET['date_filter'] ?? 'all')));
 
     $page   = max(1, (int)($_GET['page'] ?? 1));
     $limit  = max(1, min(100, (int)($_GET['limit'] ?? 15)));
@@ -65,6 +66,11 @@ try {
         $params[':status'] = $status;
     }
 
+    if ($subscriptionStatus !== '' && strtolower($subscriptionStatus) !== 'all') {
+        $where[] = 'cl.subscription_status = :sub_status';
+        $params[':sub_status'] = $subscriptionStatus;
+    }
+
     if ($priority !== '' && strtolower($priority) !== 'all') {
         $where[] = 'cl.priority = :priority';
         $params[':priority'] = $priority;
@@ -93,6 +99,12 @@ try {
             break;
         case 'this_month':
             $where[] = 'YEAR(COALESCE(cl.last_message_at, cl.created_at)) = YEAR(CURDATE()) AND MONTH(COALESCE(cl.last_message_at, cl.created_at)) = MONTH(CURDATE())';
+            break;
+        case 'followup_due':
+            $where[] = "cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')";
+            break;
+        case 'followup_today':
+            $where[] = "cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) = CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')";
             break;
     }
 
@@ -133,6 +145,8 @@ try {
             SUM(CASE WHEN status IN ('Called', 'Follow-up') THEN 1 ELSE 0 END) AS followup_count,
             SUM(CASE WHEN status = 'Converted' THEN 1 ELSE 0 END) AS converted_count,
             SUM(CASE WHEN source = 'whatsapp' THEN 1 ELSE 0 END) AS whatsapp_count,
+            SUM(CASE WHEN subscription_status = 'Taken' THEN 1 ELSE 0 END) AS subscribed_count,
+            SUM(CASE WHEN next_followup_at IS NOT NULL AND DATE(next_followup_at) <= CURDATE() AND status NOT IN ('Converted', 'Not Interested') THEN 1 ELSE 0 END) AS followup_due_count,
             SUM(COALESCE(unread_count, 0)) AS unread_total
         FROM call_leads
         {$summaryWhere}
@@ -143,6 +157,28 @@ try {
         $sumStmt->execute();
     }
     $summary = $sumStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    // Due today / overdue follow-up call reminders for the current user
+    $dueWhere = $role === 'call_agent'
+        ? "WHERE cl.assigned_agent_id = :due_uid AND cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')"
+        : "WHERE cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')";
+    $dueStmt = $pdo->prepare("
+        SELECT cl.id, cl.customer_name, cl.phone, cl.city_area, cl.status, cl.priority,
+               cl.next_followup_at, cl.subscription_status, cl.assigned_agent_id,
+               ca.full_name AS assigned_agent_name,
+               (cl.next_followup_at <= NOW()) AS is_overdue
+        FROM call_leads cl
+        LEFT JOIN call_agents ca ON ca.id = cl.assigned_agent_id
+        {$dueWhere}
+        ORDER BY cl.next_followup_at ASC
+        LIMIT 25
+    ");
+    if ($role === 'call_agent') {
+        $dueStmt->execute([':due_uid' => $uid]);
+    } else {
+        $dueStmt->execute();
+    }
+    $dueFollowups = $dueStmt->fetchAll(PDO::FETCH_ASSOC);
 
     $agents = [];
     $settings = [];
@@ -173,18 +209,21 @@ try {
     }
 
     sendSuccess('Call leads fetched successfully.', [
-        'role'       => $role,
-        'leads'      => $leads,
-        'agents'     => $agents,
-        'settings'   => $settings,
-        'summary'    => [
-            'total_leads'      => (int)($summary['total_leads'] ?? 0),
-            'unassigned_count' => (int)($summary['unassigned_count'] ?? 0),
-            'new_count'        => (int)($summary['new_count'] ?? 0),
-            'followup_count'   => (int)($summary['followup_count'] ?? 0),
-            'converted_count'  => (int)($summary['converted_count'] ?? 0),
-            'whatsapp_count'   => (int)($summary['whatsapp_count'] ?? 0),
-            'unread_total'     => (int)($summary['unread_total'] ?? 0),
+        'role'          => $role,
+        'leads'         => $leads,
+        'due_followups' => $dueFollowups,
+        'agents'        => $agents,
+        'settings'      => $settings,
+        'summary'       => [
+            'total_leads'        => (int)($summary['total_leads'] ?? 0),
+            'unassigned_count'   => (int)($summary['unassigned_count'] ?? 0),
+            'new_count'          => (int)($summary['new_count'] ?? 0),
+            'followup_count'     => (int)($summary['followup_count'] ?? 0),
+            'followup_due_count' => (int)($summary['followup_due_count'] ?? 0),
+            'converted_count'    => (int)($summary['converted_count'] ?? 0),
+            'subscribed_count'   => (int)($summary['subscribed_count'] ?? 0),
+            'whatsapp_count'     => (int)($summary['whatsapp_count'] ?? 0),
+            'unread_total'       => (int)($summary['unread_total'] ?? 0),
         ],
         'pagination' => [
             'current_page'  => $page,

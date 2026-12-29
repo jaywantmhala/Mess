@@ -82,7 +82,32 @@ try {
     if (array_key_exists('next_followup_at', $body)) {
         $fu = trim((string)$body['next_followup_at']);
         $updates[] = 'next_followup_at = :next_followup_at';
-        $params[':next_followup_at'] = $fu !== '' ? date('Y-m-d H:i:s', strtotime(str_replace('T', ' ', $fu))) : null;
+        $newFu = $fu !== '' ? date('Y-m-d H:i:s', strtotime(str_replace('T', ' ', $fu))) : null;
+        $params[':next_followup_at'] = $newFu;
+        if ($newFu !== null && $newFu !== ($lead['next_followup_at'] ?? null)) {
+            $logParts[] = 'Follow-up scheduled: ' . date('d M Y, h:i A', strtotime($newFu));
+        }
+    }
+
+    if (isset($body['subscription_status'])) {
+        $subStatus = trim((string)$body['subscription_status']);
+        if (!in_array($subStatus, getCallLeadAllowedSubscriptionStatuses(), true)) {
+            sendError('Invalid subscription_status value.', 422);
+        }
+        $updates[] = 'subscription_status = :subscription_status';
+        $params[':subscription_status'] = $subStatus;
+        if ($subStatus !== ($lead['subscription_status'] ?? 'Unknown')) {
+            $logParts[] = "Subscription: '{$subStatus}'";
+        }
+    }
+
+    if (array_key_exists('subscription_plan_name', $body)) {
+        $planName = trim((string)$body['subscription_plan_name']);
+        $updates[] = 'subscription_plan_name = :subscription_plan_name';
+        $params[':subscription_plan_name'] = $planName !== '' ? $planName : null;
+        if ($planName !== '' && $planName !== (string)($lead['subscription_plan_name'] ?? '')) {
+            $logParts[] = "Plan: {$planName}";
+        }
     }
 
     if (empty($updates)) {

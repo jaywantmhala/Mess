@@ -25,6 +25,13 @@ function getCallLeadAllowedPriorities(): array {
 }
 
 /**
+ * Allowed lead subscription statuses.
+ */
+function getCallLeadAllowedSubscriptionStatuses(): array {
+    return ['Unknown', 'Taken', 'Not Taken'];
+}
+
+/**
  * Idempotently ensure Calling CRM tables exist.
  */
 function ensureCallLeadsTables(PDO $pdo): void {
@@ -81,8 +88,10 @@ function ensureCallLeadsTables(PDO $pdo): void {
                 `priority`          VARCHAR(20)  NOT NULL DEFAULT 'Normal',
                 `assigned_agent_id` INT UNSIGNED DEFAULT NULL,
                 `assigned_at`       DATETIME     DEFAULT NULL,
-                `next_followup_at`  DATETIME     DEFAULT NULL,
-                `notes`             TEXT         DEFAULT NULL,
+                `next_followup_at`       DATETIME     DEFAULT NULL,
+                `subscription_status`    VARCHAR(30)  NOT NULL DEFAULT 'Unknown',
+                `subscription_plan_name` VARCHAR(120) DEFAULT NULL,
+                `notes`                  TEXT         DEFAULT NULL,
                 `enquiry_id`        INT UNSIGNED DEFAULT NULL,
                 `created_at`        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 `updated_at`        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -96,6 +105,14 @@ function ensureCallLeadsTables(PDO $pdo): void {
                 KEY `idx_cl_last_msg` (`last_message_at`, `created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
+        foreach ([
+            "ALTER TABLE `call_leads` ADD COLUMN `subscription_status` VARCHAR(30) NOT NULL DEFAULT 'Unknown' AFTER `next_followup_at`",
+            "ALTER TABLE `call_leads` ADD COLUMN `subscription_plan_name` VARCHAR(120) DEFAULT NULL AFTER `subscription_status`",
+        ] as $alterSql) {
+            try {
+                $pdo->exec($alterSql);
+            } catch (PDOException $ign) {}
+        }
 
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS `call_lead_messages` (

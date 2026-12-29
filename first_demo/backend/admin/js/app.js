@@ -126,8 +126,11 @@ class App {
         this.payoutQuery = { search: '', status: 'all', page: 1, limit: 15 };
         this.enquiriesQuery = { search: '', status: 'all', state: 'all', district: 'all', taluka: 'all', area: 'all', date_filter: 'all', start_date: '', end_date: '', page: 1, limit: 15 };
         this.currentEnquiries = [];
-        this.callLeadsQuery = { source: 'all', status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+        this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
         this.currentCallLeads = [];
+        this.dueFollowupLeads = [];
+        this.notifiedFollowupIds = new Set();
+        this.callFollowupWatcherTimer = null;
         this.callAgentsList = [];
         this.callLeadSettings = {};
         this.selectedCallLeadIds = new Set();
@@ -14840,10 +14843,17 @@ LIVE WHATSAPP PREVIEW
                 </div>
                 <div class="stat-card" style="padding: 15px; border-left: 4px solid #10b981;">
                     <div class="stat-info">
-                        <span class="stat-label">Converted</span>
-                        <span class="stat-value" id="cl-stat-converted" style="color: #10b981; font-size: 22px;">0</span>
+                        <span class="stat-label">Subscribed</span>
+                        <span class="stat-value" id="cl-stat-subscribed" style="color: #10b981; font-size: 22px;">0</span>
                     </div>
-                    <div class="stat-icon" style="background: rgba(16,185,129,0.14); color: #10b981;"><i class="fa-solid fa-circle-check"></i></div>
+                    <div class="stat-icon" style="background: rgba(16,185,129,0.14); color: #10b981;"><i class="fa-solid fa-crown"></i></div>
+                </div>
+                <div class="stat-card" style="padding: 15px; border-left: 4px solid #ef4444; cursor: pointer;" onclick="app.filterDueFollowupsToday()" title="Click to view today's due follow-up calls">
+                    <div class="stat-info">
+                        <span class="stat-label">Follow-up Due Today</span>
+                        <span class="stat-value" id="cl-stat-due-today" style="color: #ef4444; font-size: 22px;">0</span>
+                    </div>
+                    <div class="stat-icon" style="background: rgba(239,68,68,0.14); color: #ef4444;"><i class="fa-solid fa-bell"></i></div>
                 </div>
                 <div class="stat-card" style="padding: 15px; border-left: 4px solid #25D366;">
                     <div class="stat-info">
@@ -14853,6 +14863,9 @@ LIVE WHATSAPP PREVIEW
                     <div class="stat-icon" style="background: rgba(37,211,102,0.15); color: #16a34a;"><i class="fa-brands fa-whatsapp"></i></div>
                 </div>
             </div>
+
+            <!-- Follow-up Call Reminder Banner -->
+            <div id="cl-followup-reminder-banner" style="display: none; background: #fff7ed; border: 1px solid #fdba74; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px;"></div>
 
             <!-- Filter Bar -->
             <div class="filter-bar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--bg-card, #ffffff); padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border-color, #e2e8f0); margin-bottom: 14px;">
@@ -14868,7 +14881,7 @@ LIVE WHATSAPP PREVIEW
                     <option value="manual" ${this.callLeadsQuery.source === 'manual' ? 'selected' : ''}>Manual</option>
                 </select>
 
-                <select id="cl-status-filter" class="filter-select" style="min-width: 145px;">
+                <select id="cl-status-filter" class="filter-select" style="min-width: 140px;">
                     <option value="all" ${this.callLeadsQuery.status === 'all' ? 'selected' : ''}>All Statuses</option>
                     <option value="New" ${this.callLeadsQuery.status === 'New' ? 'selected' : ''}>New</option>
                     <option value="Assigned" ${this.callLeadsQuery.status === 'Assigned' ? 'selected' : ''}>Assigned</option>
@@ -14878,6 +14891,13 @@ LIVE WHATSAPP PREVIEW
                     <option value="Not Interested" ${this.callLeadsQuery.status === 'Not Interested' ? 'selected' : ''}>Not Interested</option>
                 </select>
 
+                <select id="cl-sub-filter" class="filter-select" style="min-width: 155px;">
+                    <option value="all" ${this.callLeadsQuery.subscription_status === 'all' ? 'selected' : ''}>All Subscriptions</option>
+                    <option value="Taken" ${this.callLeadsQuery.subscription_status === 'Taken' ? 'selected' : ''}>Subscription: Taken</option>
+                    <option value="Not Taken" ${this.callLeadsQuery.subscription_status === 'Not Taken' ? 'selected' : ''}>Subscription: Not Taken</option>
+                    <option value="Unknown" ${this.callLeadsQuery.subscription_status === 'Unknown' ? 'selected' : ''}>Subscription: Pending</option>
+                </select>
+
                 ${isAdmin ? `
                     <select id="cl-agent-filter" class="filter-select" style="min-width: 165px;">
                         <option value="all">All Call Agents</option>
@@ -14885,9 +14905,11 @@ LIVE WHATSAPP PREVIEW
                     </select>
                 ` : ''}
 
-                <select id="cl-date-filter" class="filter-select" style="min-width: 130px;">
+                <select id="cl-date-filter" class="filter-select" style="min-width: 150px;">
                     <option value="all" ${this.callLeadsQuery.date_filter === 'all' ? 'selected' : ''}>All Dates</option>
-                    <option value="today" ${this.callLeadsQuery.date_filter === 'today' ? 'selected' : ''}>Today</option>
+                    <option value="followup_due" ${this.callLeadsQuery.date_filter === 'followup_due' ? 'selected' : ''}>Due Follow-ups</option>
+                    <option value="followup_today" ${this.callLeadsQuery.date_filter === 'followup_today' ? 'selected' : ''}>Follow-ups Today</option>
+                    <option value="today" ${this.callLeadsQuery.date_filter === 'today' ? 'selected' : ''}>Created Today</option>
                     <option value="yesterday" ${this.callLeadsQuery.date_filter === 'yesterday' ? 'selected' : ''}>Yesterday</option>
                     <option value="this_week" ${this.callLeadsQuery.date_filter === 'this_week' ? 'selected' : ''}>Last 7 Days</option>
                     <option value="this_month" ${this.callLeadsQuery.date_filter === 'this_month' ? 'selected' : ''}>This Month</option>
@@ -14952,6 +14974,7 @@ LIVE WHATSAPP PREVIEW
         const searchInput = document.getElementById('cl-search');
         const sourceSel = document.getElementById('cl-source-filter');
         const statusSel = document.getElementById('cl-status-filter');
+        const subSel = document.getElementById('cl-sub-filter');
         const agentSel = document.getElementById('cl-agent-filter');
         const dateSel = document.getElementById('cl-date-filter');
         const resetBtn = document.getElementById('cl-reset-filters');
@@ -14980,6 +15003,13 @@ LIVE WHATSAPP PREVIEW
                 this.fetchCallLeads();
             });
         }
+        if (subSel) {
+            subSel.addEventListener('change', (e) => {
+                this.callLeadsQuery.subscription_status = e.target.value;
+                this.callLeadsQuery.page = 1;
+                this.fetchCallLeads();
+            });
+        }
         if (agentSel) {
             agentSel.addEventListener('change', (e) => {
                 this.callLeadsQuery.agent_id = e.target.value;
@@ -14996,15 +15026,17 @@ LIVE WHATSAPP PREVIEW
         }
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
-                this.callLeadsQuery = { source: 'all', status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+                this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
                 if (searchInput) searchInput.value = '';
                 if (sourceSel) sourceSel.value = 'all';
                 if (statusSel) statusSel.value = 'all';
+                if (subSel) subSel.value = 'all';
                 if (agentSel) agentSel.value = 'all';
                 if (dateSel) dateSel.value = 'all';
                 this.fetchCallLeads();
             });
         }
+        this.startCallLeadFollowupWatcher();
     }
 
     async fetchCallLeads() {
@@ -15015,6 +15047,7 @@ LIVE WHATSAPP PREVIEW
             const res = await api.getCallLeads(this.callLeadsQuery);
             const data = res?.data || {};
             this.currentCallLeads = data.leads || [];
+            this.dueFollowupLeads = data.due_followups || [];
             this.callAgentsList = data.agents || [];
             this.callLeadSettings = data.settings || {};
 
@@ -15023,7 +15056,8 @@ LIVE WHATSAPP PREVIEW
             setTxt('cl-stat-total', sum.total_leads);
             setTxt('cl-stat-unassigned', isAdmin ? sum.unassigned_count : sum.new_count);
             setTxt('cl-stat-followup', sum.followup_count);
-            setTxt('cl-stat-converted', sum.converted_count);
+            setTxt('cl-stat-subscribed', sum.subscribed_count);
+            setTxt('cl-stat-due-today', sum.followup_due_count);
             setTxt('cl-stat-wa', sum.whatsapp_count);
 
             const autoToggle = document.getElementById('cl-auto-assign-toggle');
@@ -15039,6 +15073,8 @@ LIVE WHATSAPP PREVIEW
                 this.populateCallAgentDropdowns();
             }
 
+            this.renderFollowupReminderBanner();
+            this.checkDueFollowupNotifications();
             this.renderCallLeadsTable();
             this.renderPagination('call-leads-pagination', data.pagination, (newPage) => {
                 this.callLeadsQuery.page = newPage;
@@ -15155,9 +15191,20 @@ LIVE WHATSAPP PREVIEW
                         <select onchange="app.quickUpdateCallLeadStatus(${lead.id}, this.value)" style="padding: 4px 8px; font-size: 11.5px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff;">
                             ${statuses.map(st => `<option value="${st}" ${lead.status === st ? 'selected' : ''}>${st}</option>`).join('')}
                         </select>
-                        <div style="font-size: 10.5px; margin-top: 4px; color: ${lead.priority === 'Hot' ? '#dc2626' : '#64748b'}; font-weight: 700;">
-                            Priority: ${this.escapeHtml(lead.priority || 'Normal')}
+                        <div style="margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <select onchange="app.quickUpdateLeadSubscription(${lead.id}, this.value)" style="padding: 2px 6px; font-size: 10.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${lead.subscription_status === 'Taken' ? '#86efac' : (lead.subscription_status === 'Not Taken' ? '#fca5a5' : '#cbd5e1')}; background: ${lead.subscription_status === 'Taken' ? '#f0fdf4' : (lead.subscription_status === 'Not Taken' ? '#fef2f2' : '#f8fafc')}; color: ${lead.subscription_status === 'Taken' ? '#166534' : (lead.subscription_status === 'Not Taken' ? '#991b1b' : '#475569')};" title="Subscription Taken Status">
+                                <option value="Unknown" ${(lead.subscription_status || 'Unknown') === 'Unknown' ? 'selected' : ''}>Sub: Pending</option>
+                                <option value="Taken" ${lead.subscription_status === 'Taken' ? 'selected' : ''}>Sub: Taken</option>
+                                <option value="Not Taken" ${lead.subscription_status === 'Not Taken' ? 'selected' : ''}>Sub: Not Taken</option>
+                            </select>
+                            <span style="font-size: 10.5px; color: ${lead.priority === 'Hot' ? '#dc2626' : '#64748b'}; font-weight: 700;">${this.escapeHtml(lead.priority || 'Normal')}</span>
                         </div>
+                        ${lead.next_followup_at ? (() => {
+                            const fuDate = new Date(lead.next_followup_at.replace(' ', 'T'));
+                            const isDue = fuDate <= new Date() && !['Converted', 'Not Interested'].includes(lead.status);
+                            const fuStr = fuDate.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
+                            return `<div style="font-size: 10.5px; margin-top: 3px; font-weight: 700; color: ${isDue ? '#dc2626' : '#b45309'};"><i class="fa-solid fa-bell"></i> ${fuStr}</div>`;
+                        })() : ''}
                     </td>
                     <td style="text-align: right;">
                         <div style="display: flex; justify-content: flex-end; gap: 6px;">
@@ -15379,6 +15426,21 @@ LIVE WHATSAPP PREVIEW
                             </div>
                         </div>
 
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group" style="margin: 0;">
+                                <label class="form-label" style="font-size: 12px; font-weight: 700;">Subscription Taken?</label>
+                                <select id="cl-modal-sub-status" class="form-control">
+                                    <option value="Unknown" ${(lead.subscription_status || 'Unknown') === 'Unknown' ? 'selected' : ''}>Not Decided / Pending</option>
+                                    <option value="Taken" ${lead.subscription_status === 'Taken' ? 'selected' : ''}>Yes - Subscription Taken</option>
+                                    <option value="Not Taken" ${lead.subscription_status === 'Not Taken' ? 'selected' : ''}>No - Not Taken</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label class="form-label" style="font-size: 12px; font-weight: 700;">Plan Name (if taken)</label>
+                                <input type="text" id="cl-modal-sub-plan" class="form-control" value="${this.escapeHtml(lead.subscription_plan_name || '')}" placeholder="e.g. 2 Days Trial / 30 Days">
+                            </div>
+                        </div>
+
                         <div class="form-group" style="margin: 0;">
                             <label class="form-label" style="font-size: 12px; font-weight: 700;">Next Follow-up Date &amp; Time</label>
                             <input type="datetime-local" id="cl-modal-followup" class="form-control" value="${this.escapeHtml(followupVal)}">
@@ -15427,6 +15489,8 @@ LIVE WHATSAPP PREVIEW
                 status: document.getElementById('cl-modal-status')?.value || 'New',
                 priority: document.getElementById('cl-modal-priority')?.value || 'Normal',
                 city_area: document.getElementById('cl-modal-city')?.value || '',
+                subscription_status: document.getElementById('cl-modal-sub-status')?.value || 'Unknown',
+                subscription_plan_name: document.getElementById('cl-modal-sub-plan')?.value || '',
                 next_followup_at: document.getElementById('cl-modal-followup')?.value || '',
                 notes: document.getElementById('cl-modal-notes')?.value || ''
             });
@@ -15435,6 +15499,128 @@ LIVE WHATSAPP PREVIEW
         } catch (err) {
             this.showToast('Save failed: ' + err.message, 'error');
         }
+    }
+
+    async quickUpdateLeadSubscription(leadId, subscriptionStatus) {
+        try {
+            await api.updateCallLeadStatus({ id: leadId, subscription_status: subscriptionStatus });
+            this.showToast(`Lead #${leadId} subscription marked: ${subscriptionStatus}.`, 'success');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Failed to update subscription: ' + err.message, 'error');
+            await this.fetchCallLeads();
+        }
+    }
+
+    filterDueFollowupsToday() {
+        this.callLeadsQuery.date_filter = 'followup_due';
+        this.callLeadsQuery.page = 1;
+        const dateSel = document.getElementById('cl-date-filter');
+        if (dateSel) dateSel.value = 'followup_due';
+        this.fetchCallLeads();
+    }
+
+    renderFollowupReminderBanner() {
+        const banner = document.getElementById('cl-followup-reminder-banner');
+        if (!banner) return;
+        const list = this.dueFollowupLeads || [];
+        if (list.length === 0) {
+            banner.style.display = 'none';
+            banner.innerHTML = '';
+            return;
+        }
+        const canNotify = typeof Notification !== 'undefined';
+        const needPerm = canNotify && Notification.permission === 'default';
+
+        banner.style.display = 'block';
+        banner.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <div style="font-size: 13px; font-weight: 800; color: #9a3412;">
+                    <i class="fa-solid fa-bell fa-shake" style="color: #ea580c; margin-right: 6px;"></i>
+                    Today's Follow-up Call Reminders (${list.length})
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    ${needPerm ? `<button type="button" class="btn btn-secondary btn-sm" onclick="app.requestBrowserFollowupPermission()" style="font-size: 11px; padding: 3px 9px;"><i class="fa-solid fa-volume-high"></i> Enable Desktop Alerts</button>` : ''}
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="app.filterDueFollowupsToday()" style="font-size: 11px; padding: 3px 9px;">Show All Due</button>
+                </div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                ${list.slice(0, 8).map(item => {
+                    const t = item.next_followup_at ? new Date(item.next_followup_at.replace(' ', 'T')).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '';
+                    const overdue = Number(item.is_overdue) === 1;
+                    return `
+                        <button type="button" onclick="app.openLeadConversationModal(${item.id})" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid ${overdue ? '#fca5a5' : '#fdba74'}; background: ${overdue ? '#fef2f2' : '#ffffff'}; cursor: pointer; font-size: 11.5px; color: #0f172a;">
+                            <span style="font-weight: 800;">${this.escapeHtml(item.customer_name || item.phone)}</span>
+                            <span style="color: #64748b;">(${this.escapeHtml(t)})</span>
+                            <span style="font-size: 10px; font-weight: 800; color: ${overdue ? '#dc2626' : '#d97706'};">${overdue ? 'DUE NOW' : 'TODAY'}</span>
+                        </button>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    }
+
+    requestBrowserFollowupPermission() {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            Notification.requestPermission().then(() => this.renderFollowupReminderBanner());
+        }
+    }
+
+    playFollowupChime() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            gain.gain.setValueAtTime(0.08, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.35);
+        } catch (e) {}
+    }
+
+    checkDueFollowupNotifications() {
+        const list = this.dueFollowupLeads || [];
+        const now = new Date();
+        let fired = false;
+
+        for (const item of list) {
+            if (!item.next_followup_at) continue;
+            const fuTime = new Date(item.next_followup_at.replace(' ', 'T'));
+            if (fuTime <= now && !this.notifiedFollowupIds.has(Number(item.id))) {
+                this.notifiedFollowupIds.add(Number(item.id));
+                fired = true;
+                const label = `${item.customer_name || 'Lead'} (${item.phone || ''})`;
+                this.showToast(`Follow-up Call Due: ${label}`, 'warning');
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    try {
+                        new Notification('Hungrily Follow-up Call Reminder', {
+                            body: `Call ${label} — scheduled follow-up is due now.`
+                        });
+                    } catch (e) {}
+                }
+            }
+        }
+        if (fired) {
+            this.playFollowupChime();
+        }
+    }
+
+    startCallLeadFollowupWatcher() {
+        if (this.callFollowupWatcherTimer) return;
+        this.callFollowupWatcherTimer = setInterval(() => {
+            if (this.currentPath && this.currentPath.includes('/call-leads')) {
+                this.fetchCallLeads();
+            } else {
+                clearInterval(this.callFollowupWatcherTimer);
+                this.callFollowupWatcherTimer = null;
+            }
+        }, 60000);
     }
 
     async sendWhatsAppReplyToLead(leadId) {

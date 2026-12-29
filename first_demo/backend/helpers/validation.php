@@ -28,6 +28,20 @@ function sanitize(string $value): string {
 }
 
 /**
+ * Safely parse JSON request body (with $_POST fallback).
+ */
+function getJsonBody(): array {
+    $raw = file_get_contents('php://input');
+    if (is_string($raw) && trim($raw) !== '') {
+        $body = json_decode($raw, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($body)) {
+            return $body;
+        }
+    }
+    return is_array($_POST) ? $_POST : [];
+}
+
+/**
  * Get and validate required JSON body fields.
  * Returns parsed body array or calls sendError() and exits.
  */

@@ -42,14 +42,28 @@ function ensureCallLeadsTables(PDO $pdo): void {
                 `phone`            VARCHAR(25)  DEFAULT NULL,
                 `password`         VARCHAR(255) NOT NULL,
                 `is_active`        TINYINT(1)   NOT NULL DEFAULT 1,
+                `is_online`        TINYINT(1)   NOT NULL DEFAULT 0,
+                `last_seen_at`     DATETIME     DEFAULT NULL,
+                `last_login_at`    DATETIME     DEFAULT NULL,
+                `last_logout_at`   DATETIME     DEFAULT NULL,
                 `last_assigned_at` DATETIME     DEFAULT NULL,
                 `created_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 `updated_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `uk_call_agent_email` (`email`),
-                KEY `idx_call_agent_active` (`is_active`, `last_assigned_at`)
+                KEY `idx_call_agent_active` (`is_active`, `is_online`, `last_assigned_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
+        foreach ([
+            "ALTER TABLE `call_agents` ADD COLUMN `is_online` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_active`",
+            "ALTER TABLE `call_agents` ADD COLUMN `last_seen_at` DATETIME DEFAULT NULL AFTER `is_online`",
+            "ALTER TABLE `call_agents` ADD COLUMN `last_login_at` DATETIME DEFAULT NULL AFTER `last_seen_at`",
+            "ALTER TABLE `call_agents` ADD COLUMN `last_logout_at` DATETIME DEFAULT NULL AFTER `last_login_at`",
+        ] as $alterSql) {
+            try {
+                $pdo->exec($alterSql);
+            } catch (PDOException $ign) {}
+        }
 
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS `call_leads` (
@@ -227,18 +241,167 @@ function normalizeLeadPhone(string $phone): string {
 }
 
 /**
- * Pick the next active call agent using least-recently-assigned round robin.
+ * Pick the next currently logged-in (online & active) call agent using least-recently-assigned round robin.
+ * Optional $excludeAgentId prevents re-assigning back to an agent who is going offline.
  */
-function pickNextRoundRobinAgent(PDO $pdo): ?array {
-    $stmt = $pdo->query("
+function pickNextRoundRobinAgent(PDO $pdo, ?int $excludeAgentId = null): ?array {
+    $sql = "
         SELECT id, full_name, email, phone
         FROM call_agents
         WHERE is_active = 1
-        ORDER BY COALESCE(last_assigned_at, '1970-01-01 00:00:00') ASC, id ASC
-        LIMIT 1
-    ");
+          AND is_online = 1
+    ";
+    $params = [];
+    if ($excludeAgentId !== null && $excludeAgentId > 0) {
+        $sql .= " AND id <> :excl";
+        $params[':excl'] = $excludeAgentId;
+    }
+    $sql .= " ORDER BY COALESCE(last_assigned_at, '1970-01-01 00:00:00') ASC, id ASC LIMIT 1";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
     $agent = $stmt->fetch(PDO::FETCH_ASSOC);
     return $agent ?: null;
+}
+
+/**
+ * Assign any unassigned pending leads (`New` / `Assigned` with no agent) to online agents when auto-assign is ON.
+ */
+function assignUnassignedPendingLeadsToOnlineAgents(PDO $pdo, string $actorName = 'Auto Login Queue'): int {
+    if (getCallLeadSetting($pdo, 'auto_assign_round_robin', '0') !== '1') {
+        return 0;
+    }
+
+    $stmt = $pdo->query("
+        SELECT id
+        FROM call_leads
+        WHERE assigned_agent_id IS NULL
+          AND status IN ('New', 'Assigned')
+        ORDER BY COALESCE(last_message_at, created_at) ASC, id ASC
+        LIMIT 200
+    ");
+    $leadIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    $assigned = 0;
+
+    foreach ($leadIds as $lid) {
+        $nextAgent = pickNextRoundRobinAgent($pdo);
+        if (!$nextAgent) {
+            break;
+        }
+        $resName = assignCallLeadToAgent($pdo, (int)$lid, (int)$nextAgent['id'], $actorName);
+        if ($resName !== null) {
+            $assigned++;
+        }
+    }
+
+    return $assigned;
+}
+
+/**
+ * Mark a Call Agent online on login / active heartbeat and assign queued pending leads if auto-assign is ON.
+ */
+function markCallAgentOnline(PDO $pdo, int $agentId, bool $isLogin = false): int {
+    ensureCallLeadsTables($pdo);
+    if ($isLogin) {
+        $pdo->prepare("
+            UPDATE call_agents
+            SET is_online = 1, last_seen_at = NOW(), last_login_at = NOW()
+            WHERE id = :id
+        ")->execute([':id' => $agentId]);
+    } else {
+        $pdo->prepare("
+            UPDATE call_agents
+            SET is_online = 1, last_seen_at = NOW()
+            WHERE id = :id
+        ")->execute([':id' => $agentId]);
+    }
+
+    return assignUnassignedPendingLeadsToOnlineAgents($pdo, 'Auto Round-Robin (Agent Online)');
+}
+
+/**
+ * Mark a Call Agent offline on logout / admin action and roll over their pending (`New`/`Assigned`) leads
+ * to other currently online agents, or to the unassigned queue if nobody is online.
+ */
+function markCallAgentOffline(PDO $pdo, int $agentId, string $reason = 'Agent signed out'): array {
+    ensureCallLeadsTables($pdo);
+
+    $aStmt = $pdo->prepare("SELECT id, full_name FROM call_agents WHERE id = :id LIMIT 1");
+    $aStmt->execute([':id' => $agentId]);
+    $agent = $aStmt->fetch(PDO::FETCH_ASSOC);
+    $agentName = $agent['full_name'] ?? ('Agent #' . $agentId);
+
+    $pdo->prepare("
+        UPDATE call_agents
+        SET is_online = 0, last_logout_at = NOW()
+        WHERE id = :id
+    ")->execute([':id' => $agentId]);
+
+    $pStmt = $pdo->prepare("
+        SELECT id
+        FROM call_leads
+        WHERE assigned_agent_id = :aid
+          AND status IN ('New', 'Assigned')
+        ORDER BY id ASC
+    ");
+    $pStmt->execute([':aid' => $agentId]);
+    $pendingIds = $pStmt->fetchAll(PDO::FETCH_COLUMN);
+
+    $reassigned = 0;
+    $queued = 0;
+    $autoAssign = getCallLeadSetting($pdo, 'auto_assign_round_robin', '0') === '1';
+
+    foreach ($pendingIds as $lid) {
+        $leadId = (int)$lid;
+        $nextAgent = $autoAssign ? pickNextRoundRobinAgent($pdo, $agentId) : null;
+
+        if ($nextAgent) {
+            $pdo->prepare("
+                UPDATE call_leads
+                SET assigned_agent_id = :new_aid,
+                    assigned_at = NOW(),
+                    status = 'Assigned',
+                    updated_at = NOW()
+                WHERE id = :lid
+            ")->execute([':new_aid' => (int)$nextAgent['id'], ':lid' => $leadId]);
+
+            $pdo->prepare("UPDATE call_agents SET last_assigned_at = NOW() WHERE id = :aid")
+                ->execute([':aid' => (int)$nextAgent['id']]);
+
+            appendCallLeadMessage($pdo, $leadId, [
+                'direction'       => 'system',
+                'message_type'    => 'assignment',
+                'message_text'    => "Pending lead auto-reassigned from {$agentName} to {$nextAgent['full_name']} ({$reason})",
+                'sender_name'     => 'Auto Rollover',
+                'delivery_status' => 'logged',
+            ]);
+            $reassigned++;
+        } else {
+            $pdo->prepare("
+                UPDATE call_leads
+                SET assigned_agent_id = NULL,
+                    assigned_at = NULL,
+                    status = 'New',
+                    updated_at = NOW()
+                WHERE id = :lid
+            ")->execute([':lid' => $leadId]);
+
+            appendCallLeadMessage($pdo, $leadId, [
+                'direction'       => 'system',
+                'message_type'    => 'assignment',
+                'message_text'    => "Pending lead moved to unassigned queue as {$agentName} went offline ({$reason})",
+                'sender_name'     => 'Auto Rollover',
+                'delivery_status' => 'logged',
+            ]);
+            $queued++;
+        }
+    }
+
+    return [
+        'total_pending' => count($pendingIds),
+        'reassigned'    => $reassigned,
+        'queued'        => $queued,
+    ];
 }
 
 /**

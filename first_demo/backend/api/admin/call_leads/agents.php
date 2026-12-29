@@ -23,14 +23,15 @@ try {
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $stmt = $pdo->query("
-            SELECT ca.id, ca.full_name, ca.email, ca.phone, ca.is_active, ca.last_assigned_at, ca.created_at,
+            SELECT ca.id, ca.full_name, ca.email, ca.phone, ca.is_active, ca.is_online,
+                   ca.last_seen_at, ca.last_login_at, ca.last_logout_at, ca.last_assigned_at, ca.created_at,
                    COUNT(cl.id) AS total_leads,
                    SUM(CASE WHEN cl.status = 'Converted' THEN 1 ELSE 0 END) AS converted_leads,
                    SUM(CASE WHEN cl.status IN ('New', 'Assigned', 'Follow-up') THEN 1 ELSE 0 END) AS active_leads
             FROM call_agents ca
             LEFT JOIN call_leads cl ON cl.assigned_agent_id = ca.id
             GROUP BY ca.id
-            ORDER BY ca.is_active DESC, ca.id DESC
+            ORDER BY ca.is_active DESC, ca.is_online DESC, ca.id DESC
         ");
         $agents = $stmt->fetchAll(PDO::FETCH_ASSOC);
         sendSuccess('Call agents fetched successfully.', ['agents' => $agents]);
@@ -90,7 +91,16 @@ try {
         $isActive = !empty($body['is_active']) ? 1 : 0;
         $pdo->prepare("UPDATE call_agents SET is_active = :st WHERE id = :id")
             ->execute([':st' => $isActive, ':id' => $id]);
-        sendSuccess('Call Agent status updated.');
+        $rollover = null;
+        if ($isActive === 0) {
+            $rollover = markCallAgentOffline($pdo, $id, 'Account deactivated by Admin');
+        }
+        sendSuccess('Call Agent status updated.', ['rollover' => $rollover]);
+    }
+
+    if ($action === 'set_offline') {
+        $rollover = markCallAgentOffline($pdo, $id, 'Marked offline by Admin');
+        sendSuccess('Call Agent marked offline and pending leads rolled over.', ['rollover' => $rollover]);
     }
 
     if ($action === 'update') {

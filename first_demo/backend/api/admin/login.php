@@ -80,6 +80,8 @@ if (!(bool)$agent['is_active']) {
 
 unset($agent['password']);
 $agent['role'] = 'call_agent';
+$agent['is_online'] = 1;
+$autoAssignedOnLogin = markCallAgentOnline($pdo, (int)$agent['id'], true);
 
 $token = JWT::generate([
     'sub'       => (int) $agent['id'],
@@ -89,6 +91,7 @@ $token = JWT::generate([
 ]);
 
 sendSuccess('Login successful.', [
-    'token' => $token,
-    'admin' => $agent,
+    'token'                  => $token,
+    'admin'                  => $agent,
+    'auto_assigned_on_login' => $autoAssignedOnLogin,
 ]);

@@ -154,6 +154,16 @@ class ApiService {
     }
 
     async logout() {
+        try {
+            if (this.getToken()) {
+                await this.request('/admin/logout', {
+                    method: 'POST',
+                    body: JSON.stringify({})
+                });
+            }
+        } catch (e) {
+            console.warn('Logout notify skipped:', e.message);
+        }
         this.clearToken();
         localStorage.removeItem('omni_admin_user');
         return { success: true, message: 'Logged out successfully.' };

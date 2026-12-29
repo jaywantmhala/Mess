@@ -25,6 +25,10 @@ try {
     $role = $auth['role'];
     $uid  = (int)$auth['sub'];
 
+    if ($role === 'call_agent') {
+        markCallAgentOnline($pdo, $uid, false);
+    }
+
     $source     = strtolower(trim((string)($_GET['source'] ?? 'all')));
     $status     = trim((string)($_GET['status'] ?? 'all'));
     $agentId    = trim((string)($_GET['agent_id'] ?? 'all'));
@@ -144,9 +148,9 @@ try {
     $settings = [];
     if ($role === 'admin') {
         $agents = $pdo->query("
-            SELECT id, full_name, email, phone, is_active
+            SELECT id, full_name, email, phone, is_active, is_online, last_seen_at, last_login_at, last_logout_at
             FROM call_agents
-            ORDER BY is_active DESC, full_name ASC
+            ORDER BY is_active DESC, is_online DESC, full_name ASC
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';

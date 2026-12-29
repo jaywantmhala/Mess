@@ -14787,9 +14787,10 @@ LIVE WHATSAPP PREVIEW
                 </div>
                 <div class="view-actions" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                     ${isAdmin ? `
-                        <label style="display: inline-flex; align-items: center; gap: 8px; background: var(--bg-secondary, #fff); border: 1px solid var(--border-color, #e2e8f0); padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                        <label style="display: inline-flex; align-items: center; gap: 8px; background: var(--bg-secondary, #fff); border: 1px solid var(--border-color, #e2e8f0); padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;" title="Auto-assigns new leads only to currently logged-in agents; pending leads roll over on logout">
                             <input type="checkbox" id="cl-auto-assign-toggle" onchange="app.toggleAutoAssignRoundRobin(this.checked)">
-                            <span>Auto Round-Robin Assign</span>
+                            <span>Auto Round-Robin (Online Only)</span>
+                            <span id="cl-online-agents-pill" style="background: #dcfce7; color: #166534; font-size: 10.5px; padding: 2px 7px; border-radius: 999px;">0 online</span>
                         </label>
                         <button class="btn btn-secondary btn-sm" onclick="app.openCallAgentsManagerModal()">
                             <i class="fa-solid fa-users-gear"></i> Manage Call Agents
@@ -15051,18 +15052,26 @@ LIVE WHATSAPP PREVIEW
 
     populateCallAgentDropdowns() {
         const activeAgents = (this.callAgentsList || []).filter(a => Number(a.is_active) === 1);
+        const onlineCount = activeAgents.filter(a => Number(a.is_online) === 1).length;
+        const onlinePill = document.getElementById('cl-online-agents-pill');
+        if (onlinePill) {
+            onlinePill.textContent = `${onlineCount} online`;
+            onlinePill.style.background = onlineCount > 0 ? '#dcfce7' : '#f1f5f9';
+            onlinePill.style.color = onlineCount > 0 ? '#166534' : '#64748b';
+        }
         const filterSel = document.getElementById('cl-agent-filter');
         if (filterSel) {
             const cur = this.callLeadsQuery.agent_id || 'all';
             filterSel.innerHTML = `<option value="all">All Call Agents</option><option value="unassigned">Unassigned Only</option>` +
-                (this.callAgentsList || []).map(a =>
-                    `<option value="${a.id}" ${String(cur) === String(a.id) ? 'selected' : ''}>${this.escapeHtml(a.full_name)}${Number(a.is_active) === 0 ? ' (Inactive)' : ''}</option>`
-                ).join('');
+                (this.callAgentsList || []).map(a => {
+                    const tag = Number(a.is_active) === 0 ? ' (Inactive)' : (Number(a.is_online) === 1 ? ' (Online)' : ' (Offline)');
+                    return `<option value="${a.id}" ${String(cur) === String(a.id) ? 'selected' : ''}>${this.escapeHtml(a.full_name)}${tag}</option>`;
+                }).join('');
         }
         const bulkSel = document.getElementById('cl-bulk-agent-select');
         if (bulkSel) {
             bulkSel.innerHTML = `<option value="">-- Choose Call Agent --</option>` +
-                activeAgents.map(a => `<option value="${a.id}">${this.escapeHtml(a.full_name)}</option>`).join('') +
+                activeAgents.map(a => `<option value="${a.id}">${this.escapeHtml(a.full_name)}${Number(a.is_online) === 1 ? ' (Online)' : ' (Offline)'}</option>`).join('') +
                 `<option value="0">Unassign Lead(s)</option>`;
         }
     }
@@ -15237,8 +15246,15 @@ LIVE WHATSAPP PREVIEW
 
     async toggleAutoAssignRoundRobin(enabled) {
         try {
-            await api.updateCallLeadSettings({ auto_assign_round_robin: !!enabled });
-            this.showToast(`Auto Round-Robin Assign turned ${enabled ? 'ON' : 'OFF'}.`, 'success');
+            const res = await api.updateCallLeadSettings({ auto_assign_round_robin: !!enabled });
+            const qCount = res?.data?.assigned_from_queue || 0;
+            this.showToast(
+                enabled
+                    ? `Auto Round-Robin ON (Online agents only)${qCount > 0 ? ` — ${qCount} queued lead(s) assigned!` : '.'}`
+                    : 'Auto Round-Robin turned OFF.',
+                'success'
+            );
+            if (qCount > 0) await this.fetchCallLeads();
         } catch (err) {
             this.showToast('Failed to update setting: ' + err.message, 'error');
             const toggle = document.getElementById('cl-auto-assign-toggle');
@@ -15466,8 +15482,10 @@ LIVE WHATSAPP PREVIEW
                                             <td style="font-size: 12px;"><strong>${a.total_leads || 0}</strong> total (${a.active_leads || 0} active / ${a.converted_leads || 0} converted)</td>
                                             <td>
                                                 <span class="badge ${Number(a.is_active) === 1 ? 'badge-success' : 'badge-danger'}">${Number(a.is_active) === 1 ? 'Active' : 'Inactive'}</span>
+                                                <span class="badge" style="margin-left: 4px; background: ${Number(a.is_online) === 1 ? '#dcfce7' : '#f1f5f9'}; color: ${Number(a.is_online) === 1 ? '#166534' : '#64748b'};">${Number(a.is_online) === 1 ? 'Online' : 'Offline'}</span>
                                             </td>
-                                            <td style="text-align: right;">
+                                            <td style="text-align: right; white-space: nowrap;">
+                                                ${Number(a.is_online) === 1 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="app.setCallAgentOffline(${a.id})" style="margin-right: 4px;" title="Mark Offline &amp; rollover pending leads">Set Offline</button>` : ''}
                                                 <button type="button" class="btn btn-secondary btn-sm" onclick="app.toggleCallAgentStatus(${a.id}, ${Number(a.is_active) === 1 ? 0 : 1})">
                                                     ${Number(a.is_active) === 1 ? 'Deactivate' : 'Activate'}
                                                 </button>
@@ -15504,8 +15522,31 @@ LIVE WHATSAPP PREVIEW
 
     async toggleCallAgentStatus(agentId, nextActive) {
         try {
-            await api.saveCallAgentAction({ action: 'toggle', id: agentId, is_active: !!nextActive });
-            this.showToast('Call Agent status updated.', 'success');
+            const res = await api.saveCallAgentAction({ action: 'toggle', id: agentId, is_active: !!nextActive });
+            const ro = res?.data?.rollover;
+            this.showToast(
+                ro && ro.total_pending > 0
+                    ? `Agent deactivated. ${ro.reassigned} pending lead(s) reassigned, ${ro.queued} queued.`
+                    : 'Call Agent status updated.',
+                'success'
+            );
+            await this.openCallAgentsManagerModal();
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast(err.message, 'error');
+        }
+    }
+
+    async setCallAgentOffline(agentId) {
+        try {
+            const res = await api.saveCallAgentAction({ action: 'set_offline', id: agentId });
+            const ro = res?.data?.rollover;
+            this.showToast(
+                ro && ro.total_pending > 0
+                    ? `Agent marked offline. ${ro.reassigned} pending lead(s) reassigned, ${ro.queued} moved to queue.`
+                    : 'Call Agent marked offline.',
+                'success'
+            );
             await this.openCallAgentsManagerModal();
             await this.fetchCallLeads();
         } catch (err) {

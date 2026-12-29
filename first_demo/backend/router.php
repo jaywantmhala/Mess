@@ -168,6 +168,7 @@ $routes = [
     // ── Admin ─────────────────────────────────────────────────────────────
     'POST /api/admin/signup'             => __DIR__ . '/api/admin/signup.php',
     'POST /api/admin/login'              => __DIR__ . '/api/admin/login.php',
+    'POST /api/admin/logout'             => __DIR__ . '/api/admin/logout.php',
     'GET  /api/admin/me'                 => __DIR__ . '/api/admin/me.php',
     'GET  /api/admin/dashboard/summary'  => __DIR__ . '/api/admin/dashboard/summary.php',
     'GET  /api/admin/reports/master-sheet' => __DIR__ . '/api/admin/reports/master_sheet.php',

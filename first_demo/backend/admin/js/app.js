@@ -126,7 +126,7 @@ class App {
         this.payoutQuery = { search: '', status: 'all', page: 1, limit: 15 };
         this.enquiriesQuery = { search: '', status: 'all', state: 'all', district: 'all', taluka: 'all', area: 'all', date_filter: 'all', start_date: '', end_date: '', page: 1, limit: 15 };
         this.currentEnquiries = [];
-        this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+        this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', user_type: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
         this.currentCallLeads = [];
         this.dueFollowupLeads = [];
         this.notifiedFollowupIds = new Set();
@@ -14900,6 +14900,12 @@ LIVE WHATSAPP PREVIEW
                     <option value="Unknown" ${this.callLeadsQuery.subscription_status === 'Unknown' ? 'selected' : ''}>Subscription: Pending</option>
                 </select>
 
+                <select id="cl-user-type-filter" class="filter-select" style="min-width: 145px;">
+                    <option value="all" ${this.callLeadsQuery.user_type === 'all' ? 'selected' : ''}>All Users (New/Existing)</option>
+                    <option value="Existing" ${this.callLeadsQuery.user_type === 'Existing' ? 'selected' : ''}>Existing App Users</option>
+                    <option value="New" ${this.callLeadsQuery.user_type === 'New' ? 'selected' : ''}>New Users Only</option>
+                </select>
+
                 ${isAdmin ? `
                     <select id="cl-agent-filter" class="filter-select" style="min-width: 165px;">
                         <option value="all">All Call Agents</option>
@@ -14977,6 +14983,7 @@ LIVE WHATSAPP PREVIEW
         const sourceSel = document.getElementById('cl-source-filter');
         const statusSel = document.getElementById('cl-status-filter');
         const subSel = document.getElementById('cl-sub-filter');
+        const userTypeSel = document.getElementById('cl-user-type-filter');
         const agentSel = document.getElementById('cl-agent-filter');
         const dateSel = document.getElementById('cl-date-filter');
         const resetBtn = document.getElementById('cl-reset-filters');
@@ -15012,6 +15019,13 @@ LIVE WHATSAPP PREVIEW
                 this.fetchCallLeads();
             });
         }
+        if (userTypeSel) {
+            userTypeSel.addEventListener('change', (e) => {
+                this.callLeadsQuery.user_type = e.target.value;
+                this.callLeadsQuery.page = 1;
+                this.fetchCallLeads();
+            });
+        }
         if (agentSel) {
             agentSel.addEventListener('change', (e) => {
                 this.callLeadsQuery.agent_id = e.target.value;
@@ -15028,11 +15042,12 @@ LIVE WHATSAPP PREVIEW
         }
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
-                this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+                this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', user_type: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
                 if (searchInput) searchInput.value = '';
                 if (sourceSel) sourceSel.value = 'all';
                 if (statusSel) statusSel.value = 'all';
                 if (subSel) subSel.value = 'all';
+                if (userTypeSel) userTypeSel.value = 'all';
                 if (agentSel) agentSel.value = 'all';
                 if (dateSel) dateSel.value = 'all';
                 this.fetchCallLeads();
@@ -15171,6 +15186,13 @@ LIVE WHATSAPP PREVIEW
                 : `<span style="font-size: 12px; font-weight: 700; color: #0f172a;">${this.escapeHtml(lead.assigned_agent_name || 'Me')}</span>`;
 
             const checked = this.selectedCallLeadIds.has(Number(lead.id)) ? 'checked' : '';
+            const isExistingUser = !!lead.is_existing_user || lead.user_type_badge === 'Existing';
+            const rolesLabel = Array.isArray(lead.matched_user_roles) && lead.matched_user_roles.length > 0
+                ? ' • ' + lead.matched_user_roles.join('/')
+                : '';
+            const userTypeBadgeHtml = isExistingUser
+                ? `<span class="badge" style="background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;" title="Matched registered ${this.escapeHtml(lead.matched_user_name || 'user')}">Existing${this.escapeHtml(rolesLabel)}</span>`
+                : `<span class="badge" style="background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;">New</span>`;
 
             return `
                 <tr>
@@ -15181,7 +15203,10 @@ LIVE WHATSAPP PREVIEW
                         <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 4px;">${timeFormatted}</div>
                     </td>
                     <td>
-                        <div style="font-weight: 800; font-size: 13.5px; color: #0f172a;">${this.escapeHtml(lead.customer_name || 'WhatsApp Lead')}</div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <span style="font-weight: 800; font-size: 13.5px; color: #0f172a;">${this.escapeHtml(lead.customer_name || 'WhatsApp Lead')}</span>
+                            ${userTypeBadgeHtml}
+                        </div>
                         <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px;">
                             <span style="font-size: 12px; font-weight: 600; color: #334155;">${this.escapeHtml(cleanPhone)}</span>
                             <a href="tel:${this.escapeHtml(cleanPhone)}" class="btn btn-secondary btn-sm" style="padding: 1px 6px; font-size: 10px;" title="Call Lead"><i class="fa-solid fa-phone" style="color: #10b981;"></i></a>
@@ -15399,7 +15424,12 @@ LIVE WHATSAPP PREVIEW
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px;">
                     <div style="display: flex; flex-direction: column; gap: 12px;">
                         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
-                            <div style="font-size: 16px; font-weight: 800; color: #0f172a;">${this.escapeHtml(lead.customer_name || 'WhatsApp Lead')}</div>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <span style="font-size: 16px; font-weight: 800; color: #0f172a;">${this.escapeHtml(lead.customer_name || 'WhatsApp Lead')}</span>
+                                ${lead.is_existing_user || lead.user_type_badge === 'Existing'
+                                    ? `<span class="badge" style="background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; font-size: 11px; font-weight: 800;">Existing${Array.isArray(lead.matched_user_roles) && lead.matched_user_roles.length ? ' • ' + this.escapeHtml(lead.matched_user_roles.join('/')) : ''}</span>`
+                                    : `<span class="badge" style="background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; font-size: 11px; font-weight: 800;">New</span>`}
+                            </div>
                             <div style="font-size: 13px; font-weight: 600; color: #334155; margin-top: 4px;">
                                 <i class="fa-solid fa-phone" style="color: #10b981;"></i> ${this.escapeHtml(lead.phone || '')}
                                 &nbsp; <a href="tel:${this.escapeHtml(lead.phone || '')}" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11px;">Call Now</a>
@@ -15525,6 +15555,7 @@ LIVE WHATSAPP PREVIEW
             source: 'all',
             status: 'all',
             subscription_status: 'all',
+            user_type: 'all',
             agent_id: 'all',
             priority: 'all',
             search: '',
@@ -15551,6 +15582,7 @@ LIVE WHATSAPP PREVIEW
         setVal('cl-source-filter', this.callLeadsQuery.source);
         setVal('cl-status-filter', this.callLeadsQuery.status);
         setVal('cl-sub-filter', this.callLeadsQuery.subscription_status);
+        setVal('cl-user-type-filter', this.callLeadsQuery.user_type);
         setVal('cl-agent-filter', this.callLeadsQuery.agent_id);
         setVal('cl-date-filter', this.callLeadsQuery.date_filter);
 

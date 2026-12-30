@@ -32,6 +32,7 @@ try {
     $source             = strtolower(trim((string)($_GET['source'] ?? 'all')));
     $status             = trim((string)($_GET['status'] ?? 'all'));
     $subscriptionStatus = trim((string)($_GET['subscription_status'] ?? 'all'));
+    $userType           = trim((string)($_GET['user_type'] ?? 'all'));
     $agentId            = trim((string)($_GET['agent_id'] ?? 'all'));
     $priority           = trim((string)($_GET['priority'] ?? 'all'));
     $search             = trim((string)($_GET['search'] ?? ''));
@@ -83,6 +84,34 @@ try {
         } else {
             $where[] = 'cl.subscription_status = :sub_status';
             $params[':sub_status'] = $subscriptionStatus;
+        }
+    }
+
+    if ($userType !== '' && strtolower($userType) !== 'all') {
+        $existingMatchSql = "(
+            EXISTS (
+                SELECT 1 FROM customers c
+                WHERE c.phone_number IS NOT NULL AND TRIM(c.phone_number) <> ''
+                  AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(c.phone_number), '+', ''), ' ', ''), '-', ''), '(', ''), 10)
+                    = RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(cl.wa_phone, ''), cl.phone)), '+', ''), ' ', ''), '-', ''), '(', ''), 10)
+            )
+            OR EXISTS (
+                SELECT 1 FROM vendors v
+                WHERE (
+                    v.phone IS NOT NULL AND TRIM(v.phone) <> ''
+                    AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(v.phone), '+', ''), ' ', ''), '-', ''), '(', ''), 10)
+                      = RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(cl.wa_phone, ''), cl.phone)), '+', ''), ' ', ''), '-', ''), '(', ''), 10)
+                ) OR (
+                    v.mobile_number IS NOT NULL AND TRIM(v.mobile_number) <> ''
+                    AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(v.mobile_number), '+', ''), ' ', ''), '-', ''), '(', ''), 10)
+                      = RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(cl.wa_phone, ''), cl.phone)), '+', ''), ' ', ''), '-', ''), '(', ''), 10)
+                )
+            )
+        )";
+        if (strcasecmp($userType, 'Existing') === 0) {
+            $where[] = $existingMatchSql;
+        } elseif (strcasecmp($userType, 'New') === 0) {
+            $where[] = "NOT {$existingMatchSql}";
         }
     }
 
@@ -148,7 +177,7 @@ try {
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
     $stmt->execute();
-    $leads = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $leads = enrichCallLeadsWithUserMatch($pdo, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
     // Role-scoped summary stats
     $summaryWhere = $role === 'call_agent' ? 'WHERE assigned_agent_id = :sum_uid' : '';

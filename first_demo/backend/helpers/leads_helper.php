@@ -729,3 +729,117 @@ function syncWebsiteEnquiriesToCallLeads(PDO $pdo): int {
 
     return $synced;
 }
+
+/**
+ * Extract last 10 digits of a phone number for cross-table matching (+91 / 0 / spaces safe).
+ */
+function normalizePhoneLast10(string $phone): string {
+    $digits = preg_replace('/[^0-9]/', '', $phone);
+    if (strlen($digits) > 10) {
+        return substr($digits, -10);
+    }
+    return $digits;
+}
+
+/**
+ * Enrich leads with whether their phone number matches an existing registered Customer or Vendor.
+ * Adds: `is_existing_user`, `user_type_badge` ('Existing' | 'New'), `matched_user_roles`, `matched_user_name`.
+ */
+function enrichCallLeadsWithUserMatch(PDO $pdo, array $leads): array {
+    if (empty($leads)) {
+        return $leads;
+    }
+
+    $last10List = [];
+    foreach ($leads as $l) {
+        $p1 = normalizePhoneLast10((string)($l['phone'] ?? ''));
+        $p2 = normalizePhoneLast10((string)($l['wa_phone'] ?? ''));
+        if (strlen($p1) >= 7) $last10List[$p1] = true;
+        if (strlen($p2) >= 7) $last10List[$p2] = true;
+    }
+
+    $matchesByPhone = [];
+    $uniquePhones = array_keys($last10List);
+
+    if (!empty($uniquePhones)) {
+        $placeholders = [];
+        $params = [];
+        foreach ($uniquePhones as $i => $phVal) {
+            $key = ':p_' . $i;
+            $placeholders[] = $key;
+            $params[$key] = $phVal;
+        }
+        $inSql = implode(', ', $placeholders);
+
+        // 1. Check registered Customers (`customers.phone_number`)
+        try {
+            $cSql = "
+                SELECT full_name, phone_number
+                FROM customers
+                WHERE phone_number IS NOT NULL
+                  AND TRIM(phone_number) <> ''
+                  AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(phone_number), '+', ''), ' ', ''), '-', ''), '(', ''), 10) IN ({$inSql})
+            ";
+            $cStmt = $pdo->prepare($cSql);
+            $cStmt->execute($params);
+            foreach ($cStmt->fetchAll(PDO::FETCH_ASSOC) as $cRow) {
+                $k = normalizePhoneLast10((string)($cRow['phone_number'] ?? ''));
+                if ($k !== '') {
+                    $matchesByPhone[$k]['roles']['Customer'] = true;
+                    if (empty($matchesByPhone[$k]['name']) && !empty($cRow['full_name'])) {
+                        $matchesByPhone[$k]['name'] = trim((string)$cRow['full_name']);
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[Lead Customer Match Warning] ' . $e->getMessage());
+        }
+
+        // 2. Check registered Vendors (`vendors.phone` / `vendors.mobile_number`)
+        try {
+            $vSql = "
+                SELECT full_name, business_name, phone, mobile_number
+                FROM vendors
+                WHERE (
+                    phone IS NOT NULL AND TRIM(phone) <> ''
+                    AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(phone), '+', ''), ' ', ''), '-', ''), '(', ''), 10) IN ({$inSql})
+                ) OR (
+                    mobile_number IS NOT NULL AND TRIM(mobile_number) <> ''
+                    AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(mobile_number), '+', ''), ' ', ''), '-', ''), '(', ''), 10) IN ({$inSql})
+                )
+            ";
+            $vStmt = $pdo->prepare($vSql);
+            $vStmt->execute($params);
+            foreach ($vStmt->fetchAll(PDO::FETCH_ASSOC) as $vRow) {
+                $vName = trim((string)($vRow['business_name'] ?: $vRow['full_name'] ?: ''));
+                foreach (['phone', 'mobile_number'] as $col) {
+                    $k = normalizePhoneLast10((string)($vRow[$col] ?? ''));
+                    if ($k !== '' && isset($last10List[$k])) {
+                        $matchesByPhone[$k]['roles']['Vendor'] = true;
+                        if (empty($matchesByPhone[$k]['name']) && $vName !== '') {
+                            $matchesByPhone[$k]['name'] = $vName;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[Lead Vendor Match Warning] ' . $e->getMessage());
+        }
+    }
+
+    foreach ($leads as &$lead) {
+        $p1 = normalizePhoneLast10((string)($lead['phone'] ?? ''));
+        $p2 = normalizePhoneLast10((string)($lead['wa_phone'] ?? ''));
+        $hit = $matchesByPhone[$p1] ?? ($matchesByPhone[$p2] ?? null);
+        $roles = !empty($hit['roles']) ? array_keys($hit['roles']) : [];
+        $isExisting = !empty($roles);
+
+        $lead['is_existing_user']   = $isExisting;
+        $lead['user_type_badge']    = $isExisting ? 'Existing' : 'New';
+        $lead['matched_user_roles'] = $roles;
+        $lead['matched_user_name']  = $hit['name'] ?? null;
+    }
+    unset($lead);
+
+    return $leads;
+}

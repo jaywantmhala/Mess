@@ -40,6 +40,8 @@ try {
         sendError('Lead not found.', 404);
     }
 
+    $lead = enrichCallLeadsWithUserMatch($pdo, [$lead])[0];
+
     if ($auth['role'] === 'call_agent' && (int)$lead['assigned_agent_id'] !== (int)$auth['sub']) {
         sendError('Forbidden. This lead is not assigned to you.', 403);
     }

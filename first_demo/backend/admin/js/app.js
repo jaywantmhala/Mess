@@ -14820,42 +14820,42 @@ LIVE WHATSAPP PREVIEW
 
             <!-- KPI Cards -->
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px;">
-                <div class="stat-card" style="padding: 15px; border-left: 4px solid #0ea5e9;">
+                <div class="stat-card" id="cl-kpi-all" style="padding: 15px; border-left: 4px solid #0ea5e9; cursor: pointer;" onclick="app.filterCallLeadsPreset('all')" title="Show all leads">
                     <div class="stat-info">
                         <span class="stat-label">Total Leads</span>
                         <span class="stat-value" id="cl-stat-total" style="color: #0ea5e9; font-size: 22px;">0</span>
                     </div>
                     <div class="stat-icon" style="background: rgba(14,165,233,0.14); color: #0ea5e9;"><i class="fa-solid fa-inbox"></i></div>
                 </div>
-                <div class="stat-card" style="padding: 15px; border-left: 4px solid #f59e0b;">
+                <div class="stat-card" id="cl-kpi-unassigned" style="padding: 15px; border-left: 4px solid #f59e0b; cursor: pointer;" onclick="app.filterCallLeadsPreset('unassigned')" title="${isAdmin ? 'Click to view unassigned leads' : 'Click to view new assigned leads'}">
                     <div class="stat-info">
                         <span class="stat-label">${isAdmin ? 'Unassigned' : 'New Assigned'}</span>
                         <span class="stat-value" id="cl-stat-unassigned" style="color: #f59e0b; font-size: 22px;">0</span>
                     </div>
                     <div class="stat-icon" style="background: rgba(245,158,11,0.14); color: #f59e0b;"><i class="fa-solid fa-user-clock"></i></div>
                 </div>
-                <div class="stat-card" style="padding: 15px; border-left: 4px solid #8b5cf6;">
+                <div class="stat-card" id="cl-kpi-followup" style="padding: 15px; border-left: 4px solid #8b5cf6; cursor: pointer;" onclick="app.filterCallLeadsPreset('called_followup')" title="Click to view Called &amp; Follow-up leads">
                     <div class="stat-info">
                         <span class="stat-label">Called / Follow-up</span>
                         <span class="stat-value" id="cl-stat-followup" style="color: #8b5cf6; font-size: 22px;">0</span>
                     </div>
                     <div class="stat-icon" style="background: rgba(139,92,246,0.14); color: #8b5cf6;"><i class="fa-solid fa-phone-flip"></i></div>
                 </div>
-                <div class="stat-card" style="padding: 15px; border-left: 4px solid #10b981;">
+                <div class="stat-card" id="cl-kpi-subscribed" style="padding: 15px; border-left: 4px solid #10b981; cursor: pointer;" onclick="app.filterCallLeadsPreset('subscribed')" title="Click to view subscribed leads">
                     <div class="stat-info">
                         <span class="stat-label">Subscribed</span>
                         <span class="stat-value" id="cl-stat-subscribed" style="color: #10b981; font-size: 22px;">0</span>
                     </div>
                     <div class="stat-icon" style="background: rgba(16,185,129,0.14); color: #10b981;"><i class="fa-solid fa-crown"></i></div>
                 </div>
-                <div class="stat-card" style="padding: 15px; border-left: 4px solid #ef4444; cursor: pointer;" onclick="app.filterDueFollowupsToday()" title="Click to view today's due follow-up calls">
+                <div class="stat-card" id="cl-kpi-due" style="padding: 15px; border-left: 4px solid #ef4444; cursor: pointer;" onclick="app.filterDueFollowupsToday()" title="Click to view today's due follow-up calls">
                     <div class="stat-info">
                         <span class="stat-label">Follow-up Due Today</span>
                         <span class="stat-value" id="cl-stat-due-today" style="color: #ef4444; font-size: 22px;">0</span>
                     </div>
                     <div class="stat-icon" style="background: rgba(239,68,68,0.14); color: #ef4444;"><i class="fa-solid fa-bell"></i></div>
                 </div>
-                <div class="stat-card" style="padding: 15px; border-left: 4px solid #25D366;">
+                <div class="stat-card" id="cl-kpi-whatsapp" style="padding: 15px; border-left: 4px solid #25D366; cursor: pointer;" onclick="app.filterCallLeadsPreset('whatsapp')" title="Click to view WhatsApp leads only">
                     <div class="stat-info">
                         <span class="stat-label">WhatsApp Leads</span>
                         <span class="stat-value" id="cl-stat-wa" style="color: #16a34a; font-size: 22px;">0</span>
@@ -14881,8 +14881,10 @@ LIVE WHATSAPP PREVIEW
                     <option value="manual" ${this.callLeadsQuery.source === 'manual' ? 'selected' : ''}>Manual</option>
                 </select>
 
-                <select id="cl-status-filter" class="filter-select" style="min-width: 140px;">
+                <select id="cl-status-filter" class="filter-select" style="min-width: 145px;">
                     <option value="all" ${this.callLeadsQuery.status === 'all' ? 'selected' : ''}>All Statuses</option>
+                    <option value="New,Assigned" ${this.callLeadsQuery.status === 'New,Assigned' ? 'selected' : ''}>New / Assigned</option>
+                    <option value="Called,Follow-up" ${this.callLeadsQuery.status === 'Called,Follow-up' ? 'selected' : ''}>Called / Follow-up</option>
                     <option value="New" ${this.callLeadsQuery.status === 'New' ? 'selected' : ''}>New</option>
                     <option value="Assigned" ${this.callLeadsQuery.status === 'Assigned' ? 'selected' : ''}>Assigned</option>
                     <option value="Called" ${this.callLeadsQuery.status === 'Called' ? 'selected' : ''}>Called</option>
@@ -15075,6 +15077,7 @@ LIVE WHATSAPP PREVIEW
 
             this.renderFollowupReminderBanner();
             this.checkDueFollowupNotifications();
+            this.highlightActiveCallLeadKpi();
             this.renderCallLeadsTable();
             this.renderPagination('call-leads-pagination', data.pagination, (newPage) => {
                 this.callLeadsQuery.page = newPage;
@@ -15513,11 +15516,72 @@ LIVE WHATSAPP PREVIEW
     }
 
     filterDueFollowupsToday() {
-        this.callLeadsQuery.date_filter = 'followup_due';
-        this.callLeadsQuery.page = 1;
-        const dateSel = document.getElementById('cl-date-filter');
-        if (dateSel) dateSel.value = 'followup_due';
+        this.filterCallLeadsPreset('followup_due');
+    }
+
+    filterCallLeadsPreset(preset) {
+        const isAdmin = this.getCurrentPanelRole() !== 'call_agent';
+        this.callLeadsQuery = {
+            source: 'all',
+            status: 'all',
+            subscription_status: 'all',
+            agent_id: 'all',
+            priority: 'all',
+            search: '',
+            date_filter: 'all',
+            page: 1,
+            limit: 15
+        };
+
+        if (preset === 'unassigned') {
+            if (isAdmin) this.callLeadsQuery.agent_id = 'unassigned';
+            else this.callLeadsQuery.status = 'New,Assigned';
+        } else if (preset === 'called_followup') {
+            this.callLeadsQuery.status = 'Called,Follow-up';
+        } else if (preset === 'subscribed') {
+            this.callLeadsQuery.subscription_status = 'Taken';
+        } else if (preset === 'followup_due') {
+            this.callLeadsQuery.date_filter = 'followup_due';
+        } else if (preset === 'whatsapp') {
+            this.callLeadsQuery.source = 'whatsapp';
+        }
+
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+        setVal('cl-search', this.callLeadsQuery.search);
+        setVal('cl-source-filter', this.callLeadsQuery.source);
+        setVal('cl-status-filter', this.callLeadsQuery.status);
+        setVal('cl-sub-filter', this.callLeadsQuery.subscription_status);
+        setVal('cl-agent-filter', this.callLeadsQuery.agent_id);
+        setVal('cl-date-filter', this.callLeadsQuery.date_filter);
+
         this.fetchCallLeads();
+    }
+
+    highlightActiveCallLeadKpi() {
+        const q = this.callLeadsQuery || {};
+        const isAdmin = this.getCurrentPanelRole() !== 'call_agent';
+        let activeId = 'cl-kpi-all';
+        if (q.date_filter === 'followup_due' || q.date_filter === 'followup_today') {
+            activeId = 'cl-kpi-due';
+        } else if (q.subscription_status === 'Taken') {
+            activeId = 'cl-kpi-subscribed';
+        } else if (q.status === 'Called,Follow-up' || q.status === 'Called' || q.status === 'Follow-up') {
+            activeId = 'cl-kpi-followup';
+        } else if ((isAdmin && q.agent_id === 'unassigned') || (!isAdmin && q.status === 'New,Assigned')) {
+            activeId = 'cl-kpi-unassigned';
+        } else if (q.source === 'whatsapp') {
+            activeId = 'cl-kpi-whatsapp';
+        }
+
+        ['cl-kpi-all', 'cl-kpi-unassigned', 'cl-kpi-followup', 'cl-kpi-subscribed', 'cl-kpi-due', 'cl-kpi-whatsapp'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (id === activeId && id !== 'cl-kpi-all') {
+                el.style.boxShadow = '0 0 0 2px #0f172a inset';
+            } else {
+                el.style.boxShadow = '';
+            }
+        });
     }
 
     renderFollowupReminderBanner() {

@@ -62,13 +62,28 @@ try {
     }
 
     if ($status !== '' && strtolower($status) !== 'all') {
-        $where[] = 'cl.status = :status';
-        $params[':status'] = $status;
+        $statusParts = array_values(array_filter(array_map('trim', explode(',', $status))));
+        if (count($statusParts) > 1) {
+            $placeholders = [];
+            foreach ($statusParts as $idx => $stVal) {
+                $ph = ':status_' . $idx;
+                $placeholders[] = $ph;
+                $params[$ph] = $stVal;
+            }
+            $where[] = 'cl.status IN (' . implode(', ', $placeholders) . ')';
+        } elseif (count($statusParts) === 1) {
+            $where[] = 'cl.status = :status';
+            $params[':status'] = $statusParts[0];
+        }
     }
 
     if ($subscriptionStatus !== '' && strtolower($subscriptionStatus) !== 'all') {
-        $where[] = 'cl.subscription_status = :sub_status';
-        $params[':sub_status'] = $subscriptionStatus;
+        if ($subscriptionStatus === 'Taken') {
+            $where[] = "(cl.subscription_status = 'Taken' OR (cl.subscription_status = 'Unknown' AND cl.status = 'Converted'))";
+        } else {
+            $where[] = 'cl.subscription_status = :sub_status';
+            $params[':sub_status'] = $subscriptionStatus;
+        }
     }
 
     if ($priority !== '' && strtolower($priority) !== 'all') {
@@ -141,11 +156,11 @@ try {
         SELECT
             COUNT(*) AS total_leads,
             SUM(CASE WHEN assigned_agent_id IS NULL THEN 1 ELSE 0 END) AS unassigned_count,
-            SUM(CASE WHEN status = 'New' THEN 1 ELSE 0 END) AS new_count,
+            SUM(CASE WHEN status IN ('New', 'Assigned') THEN 1 ELSE 0 END) AS new_count,
             SUM(CASE WHEN status IN ('Called', 'Follow-up') THEN 1 ELSE 0 END) AS followup_count,
             SUM(CASE WHEN status = 'Converted' THEN 1 ELSE 0 END) AS converted_count,
             SUM(CASE WHEN source = 'whatsapp' THEN 1 ELSE 0 END) AS whatsapp_count,
-            SUM(CASE WHEN subscription_status = 'Taken' THEN 1 ELSE 0 END) AS subscribed_count,
+            SUM(CASE WHEN subscription_status = 'Taken' OR (subscription_status = 'Unknown' AND status = 'Converted') THEN 1 ELSE 0 END) AS subscribed_count,
             SUM(CASE WHEN next_followup_at IS NOT NULL AND DATE(next_followup_at) <= CURDATE() AND status NOT IN ('Converted', 'Not Interested') THEN 1 ELSE 0 END) AS followup_due_count,
             SUM(COALESCE(unread_count, 0)) AS unread_total
         FROM call_leads

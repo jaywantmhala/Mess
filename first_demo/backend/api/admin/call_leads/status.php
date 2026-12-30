@@ -99,6 +99,10 @@ try {
         if ($subStatus !== ($lead['subscription_status'] ?? 'Unknown')) {
             $logParts[] = "Subscription: '{$subStatus}'";
         }
+    } elseif (isset($status) && $status === 'Converted' && ($lead['subscription_status'] ?? 'Unknown') === 'Unknown') {
+        $updates[] = 'subscription_status = :subscription_status';
+        $params[':subscription_status'] = 'Taken';
+        $logParts[] = "Subscription: 'Taken'";
     }
 
     if (array_key_exists('subscription_plan_name', $body)) {

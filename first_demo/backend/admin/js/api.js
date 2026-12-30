@@ -781,6 +781,13 @@ class ApiService {
         });
     }
 
+    async importArchiveLeads(payload) {
+        return await this.request('/admin/call-leads/import-archive', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    }
+
     async getCallAgents() {
         return await this.request('/admin/call-leads/agents', {
             method: 'GET'

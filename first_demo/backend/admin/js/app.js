@@ -126,7 +126,7 @@ class App {
         this.payoutQuery = { search: '', status: 'all', page: 1, limit: 15 };
         this.enquiriesQuery = { search: '', status: 'all', state: 'all', district: 'all', taluka: 'all', area: 'all', date_filter: 'all', start_date: '', end_date: '', page: 1, limit: 15 };
         this.currentEnquiries = [];
-        this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', user_type: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+        this.callLeadsQuery = { lead_bucket: 'live', source: 'all', status: 'all', subscription_status: 'all', user_type: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
         this.currentCallLeads = [];
         this.dueFollowupLeads = [];
         this.notifiedFollowupIds = new Set();
@@ -14808,6 +14808,9 @@ LIVE WHATSAPP PREVIEW
                         <button class="btn btn-secondary btn-sm" onclick="app.syncWebsiteEnquiriesNow()" title="Import older Website Enquiries into Leads Inbox">
                             <i class="fa-solid fa-rotate"></i> Sync Enquiries
                         </button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openImportOldLeadsModal()" title="Import Old CSV Leads separately from Live Leads">
+                            <i class="fa-solid fa-file-import"></i> Import Old CSV
+                        </button>
                         <button class="btn btn-primary btn-sm" onclick="app.openAddManualLeadModal()">
                             <i class="fa-solid fa-plus"></i> Add Lead
                         </button>
@@ -14816,6 +14819,21 @@ LIVE WHATSAPP PREVIEW
                         <i class="fa-solid fa-arrows-rotate"></i> Refresh
                     </button>
                 </div>
+            </div>
+
+            <!-- Lead Bucket Tabs (Separate Live Leads vs Old Imported CSV Leads) -->
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                <div style="display: inline-flex; background: #f1f5f9; padding: 4px; border-radius: 12px; gap: 4px;">
+                    <button type="button" id="cl-bucket-live-btn" onclick="app.switchCallLeadBucket('live')" style="border: none; padding: 8px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 800; cursor: pointer; background: ${(this.callLeadsQuery.lead_bucket || 'live') === 'live' ? '#0f172a' : 'transparent'}; color: ${(this.callLeadsQuery.lead_bucket || 'live') === 'live' ? '#ffffff' : '#475569'};">
+                        <i class="fa-solid fa-bolt"></i> Live Leads
+                    </button>
+                    <button type="button" id="cl-bucket-archive-btn" onclick="app.switchCallLeadBucket('archive_import')" style="border: none; padding: 8px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 800; cursor: pointer; background: ${this.callLeadsQuery.lead_bucket === 'archive_import' ? '#0f172a' : 'transparent'}; color: ${this.callLeadsQuery.lead_bucket === 'archive_import' ? '#ffffff' : '#475569'};">
+                        <i class="fa-solid fa-box-archive"></i> Old Imported Leads <span id="cl-archive-count-pill" style="margin-left: 4px; background: rgba(148,163,184,0.25); padding: 1px 7px; border-radius: 999px; font-size: 11px;">0</span>
+                    </button>
+                </div>
+                <span style="font-size: 12px; color: #64748b; font-weight: 600;">
+                    Live WhatsApp/Website leads and Old CSV leads are stored separately and never merge.
+                </span>
             </div>
 
             <!-- KPI Cards -->
@@ -15042,7 +15060,8 @@ LIVE WHATSAPP PREVIEW
         }
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
-                this.callLeadsQuery = { source: 'all', status: 'all', subscription_status: 'all', user_type: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
+                const curBucket = this.callLeadsQuery.lead_bucket || 'live';
+                this.callLeadsQuery = { lead_bucket: curBucket, source: 'all', status: 'all', subscription_status: 'all', user_type: 'all', agent_id: 'all', priority: 'all', search: '', date_filter: 'all', page: 1, limit: 15 };
                 if (searchInput) searchInput.value = '';
                 if (sourceSel) sourceSel.value = 'all';
                 if (statusSel) statusSel.value = 'all';
@@ -15076,6 +15095,8 @@ LIVE WHATSAPP PREVIEW
             setTxt('cl-stat-subscribed', sum.subscribed_count);
             setTxt('cl-stat-due-today', sum.followup_due_count);
             setTxt('cl-stat-wa', sum.whatsapp_count);
+            setTxt('cl-archive-count-pill', sum.archive_total_count);
+            this.syncCallLeadBucketButtons();
 
             const autoToggle = document.getElementById('cl-auto-assign-toggle');
             if (autoToggle) {
@@ -15551,7 +15572,9 @@ LIVE WHATSAPP PREVIEW
 
     filterCallLeadsPreset(preset) {
         const isAdmin = this.getCurrentPanelRole() !== 'call_agent';
+        const curBucket = this.callLeadsQuery.lead_bucket || 'live';
         this.callLeadsQuery = {
+            lead_bucket: curBucket,
             source: 'all',
             status: 'all',
             subscription_status: 'all',
@@ -15997,6 +16020,89 @@ LIVE WHATSAPP PREVIEW
             await this.fetchCallLeads();
         } catch (err) {
             this.showToast('Failed to add lead: ' + err.message, 'error');
+        }
+    }
+
+    switchCallLeadBucket(bucket) {
+        this.callLeadsQuery.lead_bucket = bucket === 'archive_import' ? 'archive_import' : 'live';
+        this.callLeadsQuery.page = 1;
+        this.clearSelectedCallLeads();
+        this.syncCallLeadBucketButtons();
+        this.fetchCallLeads();
+    }
+
+    syncCallLeadBucketButtons() {
+        const isArchive = (this.callLeadsQuery.lead_bucket || 'live') === 'archive_import';
+        const liveBtn = document.getElementById('cl-bucket-live-btn');
+        const archBtn = document.getElementById('cl-bucket-archive-btn');
+        if (liveBtn) {
+            liveBtn.style.background = !isArchive ? '#0f172a' : 'transparent';
+            liveBtn.style.color = !isArchive ? '#ffffff' : '#475569';
+        }
+        if (archBtn) {
+            archBtn.style.background = isArchive ? '#0f172a' : 'transparent';
+            archBtn.style.color = isArchive ? '#ffffff' : '#475569';
+        }
+    }
+
+    openImportOldLeadsModal() {
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        if (!modalTitle || !modalContent) return;
+
+        const defaultUrl = 'https://confidentialcontent.s3.eu-west-1.wasabisys.com/exports/cdcf6a23-f4f5-4ffe-bc96-ed48d4c1e96d.csv';
+        modalTitle.innerHTML = `<i class="fa-solid fa-file-import text-primary"></i> Import Old Leads CSV (Separate Bucket)`;
+        modalContent.innerHTML = `
+            <form onsubmit="app.submitImportOldLeads(event)" style="display: flex; flex-direction: column; gap: 14px;">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; font-size: 12.5px; color: #334155;">
+                    Imported leads are stored in <strong>Old Imported Leads</strong> only and will <strong>never merge</strong> with your Live Leads or auto-assign queue.
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">CSV Export URL</label>
+                    <input type="url" id="cl-import-url" class="form-control" value="${defaultUrl}">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Or Upload CSV File Directly (Optional)</label>
+                    <input type="file" id="cl-import-file" class="form-control" accept=".csv,text/csv">
+                </div>
+                <button type="submit" id="cl-import-submit-btn" class="btn btn-primary">
+                    <i class="fa-solid fa-cloud-arrow-down"></i> Import Into Old Leads
+                </button>
+            </form>
+        `;
+        this.openModal('details-modal');
+    }
+
+    async submitImportOldLeads(e) {
+        e.preventDefault();
+        const btn = document.getElementById('cl-import-submit-btn');
+        const fileEl = document.getElementById('cl-import-file');
+        const urlEl = document.getElementById('cl-import-url');
+
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing leads...';
+        }
+
+        try {
+            let payload = { csv_url: urlEl ? urlEl.value.trim() : '' };
+            if (fileEl && fileEl.files && fileEl.files[0]) {
+                payload = { csv_content: await fileEl.files[0].text() };
+            }
+            const res = await api.importArchiveLeads(payload);
+            const d = res?.data || {};
+            this.showToast(
+                `${res.message || 'Import complete!'} (Skipped duplicates: ${d.skipped_duplicate || 0})`,
+                'success'
+            );
+            this.closeModal('details-modal');
+            this.switchCallLeadBucket('archive_import');
+        } catch (err) {
+            this.showToast('Import failed: ' + err.message, 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Import Into Old Leads';
+            }
         }
     }
 }

@@ -29,6 +29,10 @@ try {
         markCallAgentOnline($pdo, $uid, false);
     }
 
+    $leadBucket         = trim((string)($_GET['lead_bucket'] ?? 'live'));
+    if (!in_array($leadBucket, ['live', 'archive_import'], true)) {
+        $leadBucket = 'live';
+    }
     $source             = strtolower(trim((string)($_GET['source'] ?? 'all')));
     $status             = trim((string)($_GET['status'] ?? 'all'));
     $subscriptionStatus = trim((string)($_GET['subscription_status'] ?? 'all'));
@@ -42,8 +46,8 @@ try {
     $limit  = max(1, min(100, (int)($_GET['limit'] ?? 15)));
     $offset = ($page - 1) * $limit;
 
-    $where  = [];
-    $params = [];
+    $where  = ['cl.lead_bucket = :lead_bucket'];
+    $params = [':lead_bucket' => $leadBucket];
 
     if ($role === 'call_agent') {
         $where[] = 'cl.assigned_agent_id = :scope_agent_id';
@@ -179,8 +183,10 @@ try {
     $stmt->execute();
     $leads = enrichCallLeadsWithUserMatch($pdo, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    // Role-scoped summary stats
-    $summaryWhere = $role === 'call_agent' ? 'WHERE assigned_agent_id = :sum_uid' : '';
+    // Role-scoped summary stats (scoped to active lead_bucket)
+    $summaryWhere = $role === 'call_agent'
+        ? 'WHERE lead_bucket = :sum_bucket AND assigned_agent_id = :sum_uid'
+        : 'WHERE lead_bucket = :sum_bucket';
     $sumStmt = $pdo->prepare("
         SELECT
             COUNT(*) AS total_leads,
@@ -195,17 +201,28 @@ try {
         FROM call_leads
         {$summaryWhere}
     ");
+    $sumParams = [':sum_bucket' => $leadBucket];
     if ($role === 'call_agent') {
-        $sumStmt->execute([':sum_uid' => $uid]);
-    } else {
-        $sumStmt->execute();
+        $sumParams[':sum_uid'] = $uid;
     }
+    $sumStmt->execute($sumParams);
     $summary = $sumStmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-    // Due today / overdue follow-up call reminders for the current user
+    $archiveCountSql = $role === 'call_agent'
+        ? "SELECT COUNT(*) FROM call_leads WHERE lead_bucket = 'archive_import' AND assigned_agent_id = :ac_uid"
+        : "SELECT COUNT(*) FROM call_leads WHERE lead_bucket = 'archive_import'";
+    $acStmt = $pdo->prepare($archiveCountSql);
+    if ($role === 'call_agent') {
+        $acStmt->execute([':ac_uid' => $uid]);
+    } else {
+        $acStmt->execute();
+    }
+    $archiveTotalCount = (int)$acStmt->fetchColumn();
+
+    // Due today / overdue follow-up call reminders for the current user & bucket
     $dueWhere = $role === 'call_agent'
-        ? "WHERE cl.assigned_agent_id = :due_uid AND cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')"
-        : "WHERE cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')";
+        ? "WHERE cl.lead_bucket = :due_bucket AND cl.assigned_agent_id = :due_uid AND cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')"
+        : "WHERE cl.lead_bucket = :due_bucket AND cl.next_followup_at IS NOT NULL AND DATE(cl.next_followup_at) <= CURDATE() AND cl.status NOT IN ('Converted', 'Not Interested')";
     $dueStmt = $pdo->prepare("
         SELECT cl.id, cl.customer_name, cl.phone, cl.city_area, cl.status, cl.priority,
                cl.next_followup_at, cl.subscription_status, cl.assigned_agent_id,
@@ -217,11 +234,11 @@ try {
         ORDER BY cl.next_followup_at ASC
         LIMIT 25
     ");
+    $dueParams = [':due_bucket' => $leadBucket];
     if ($role === 'call_agent') {
-        $dueStmt->execute([':due_uid' => $uid]);
-    } else {
-        $dueStmt->execute();
+        $dueParams[':due_uid'] = $uid;
     }
+    $dueStmt->execute($dueParams);
     $dueFollowups = $dueStmt->fetchAll(PDO::FETCH_ASSOC);
 
     $agents = [];
@@ -254,20 +271,22 @@ try {
 
     sendSuccess('Call leads fetched successfully.', [
         'role'          => $role,
+        'lead_bucket'   => $leadBucket,
         'leads'         => $leads,
         'due_followups' => $dueFollowups,
         'agents'        => $agents,
         'settings'      => $settings,
         'summary'       => [
-            'total_leads'        => (int)($summary['total_leads'] ?? 0),
-            'unassigned_count'   => (int)($summary['unassigned_count'] ?? 0),
-            'new_count'          => (int)($summary['new_count'] ?? 0),
-            'followup_count'     => (int)($summary['followup_count'] ?? 0),
-            'followup_due_count' => (int)($summary['followup_due_count'] ?? 0),
-            'converted_count'    => (int)($summary['converted_count'] ?? 0),
-            'subscribed_count'   => (int)($summary['subscribed_count'] ?? 0),
-            'whatsapp_count'     => (int)($summary['whatsapp_count'] ?? 0),
-            'unread_total'       => (int)($summary['unread_total'] ?? 0),
+            'total_leads'         => (int)($summary['total_leads'] ?? 0),
+            'unassigned_count'    => (int)($summary['unassigned_count'] ?? 0),
+            'new_count'           => (int)($summary['new_count'] ?? 0),
+            'followup_count'      => (int)($summary['followup_count'] ?? 0),
+            'followup_due_count'  => (int)($summary['followup_due_count'] ?? 0),
+            'converted_count'     => (int)($summary['converted_count'] ?? 0),
+            'subscribed_count'    => (int)($summary['subscribed_count'] ?? 0),
+            'whatsapp_count'      => (int)($summary['whatsapp_count'] ?? 0),
+            'unread_total'        => (int)($summary['unread_total'] ?? 0),
+            'archive_total_count' => $archiveTotalCount,
         ],
         'pagination' => [
             'current_page'  => $page,

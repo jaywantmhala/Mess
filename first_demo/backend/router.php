@@ -386,6 +386,7 @@ $routes = [
     'POST /api/admin/call-leads/reply'        => __DIR__ . '/api/admin/call_leads/reply.php',
     'POST /api/admin/call-leads/delete'       => __DIR__ . '/api/admin/call_leads/delete.php',
     'POST /api/admin/call-leads/sync-enquiries' => __DIR__ . '/api/admin/call_leads/sync_enquiries.php',
+    'POST /api/admin/call-leads/import-archive' => __DIR__ . '/api/admin/call_leads/import_archive.php',
     'GET  /api/admin/call-leads/agents'       => __DIR__ . '/api/admin/call_leads/agents.php',
     'POST /api/admin/call-leads/agents'       => __DIR__ . '/api/admin/call_leads/agents.php',
     'POST /api/admin/call-leads/settings'     => __DIR__ . '/api/admin/call_leads/settings.php',

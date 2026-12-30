@@ -74,8 +74,9 @@ function ensureCallLeadsTables(PDO $pdo): void {
 
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS `call_leads` (
-                `id`                INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `source`            VARCHAR(30)  NOT NULL DEFAULT 'whatsapp',
+                `id`                     INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `lead_bucket`            VARCHAR(20)  NOT NULL DEFAULT 'live',
+                `source`                 VARCHAR(30)  NOT NULL DEFAULT 'whatsapp',
                 `customer_name`     VARCHAR(150) NOT NULL DEFAULT '',
                 `phone`             VARCHAR(30)  NOT NULL,
                 `wa_phone`          VARCHAR(30)  NOT NULL DEFAULT '',
@@ -96,6 +97,7 @@ function ensureCallLeadsTables(PDO $pdo): void {
                 `created_at`        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 `updated_at`        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`),
+                KEY `idx_cl_bucket` (`lead_bucket`),
                 KEY `idx_cl_source` (`source`),
                 KEY `idx_cl_wa_phone` (`wa_phone`),
                 KEY `idx_cl_phone` (`phone`),
@@ -106,6 +108,8 @@ function ensureCallLeadsTables(PDO $pdo): void {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
         foreach ([
+            "ALTER TABLE `call_leads` ADD COLUMN `lead_bucket` VARCHAR(20) NOT NULL DEFAULT 'live' AFTER `id`",
+            "ALTER TABLE `call_leads` ADD INDEX `idx_cl_bucket` (`lead_bucket`)",
             "ALTER TABLE `call_leads` ADD COLUMN `subscription_status` VARCHAR(30) NOT NULL DEFAULT 'Unknown' AFTER `next_followup_at`",
             "ALTER TABLE `call_leads` ADD COLUMN `subscription_plan_name` VARCHAR(120) DEFAULT NULL AFTER `subscription_status`",
         ] as $alterSql) {
@@ -271,6 +275,7 @@ function pickNextRoundRobinAgent(PDO $pdo, ?int $excludeAgentId = null, bool $en
         FROM call_agents ca
         LEFT JOIN call_leads cl
                ON cl.assigned_agent_id = ca.id
+              AND cl.lead_bucket = 'live'
               AND cl.status IN ('New', 'Assigned')
         WHERE ca.is_active = 1
           AND ca.is_online = 1
@@ -307,7 +312,8 @@ function assignUnassignedPendingLeadsToOnlineAgents(PDO $pdo, string $actorName 
     $stmt = $pdo->query("
         SELECT id
         FROM call_leads
-        WHERE assigned_agent_id IS NULL
+        WHERE lead_bucket = 'live'
+          AND assigned_agent_id IS NULL
           AND status IN ('New', 'Assigned')
         ORDER BY COALESCE(last_message_at, created_at) ASC, id ASC
         LIMIT 200
@@ -372,7 +378,8 @@ function markCallAgentOffline(PDO $pdo, int $agentId, string $reason = 'Agent si
     $pStmt = $pdo->prepare("
         SELECT id
         FROM call_leads
-        WHERE assigned_agent_id = :aid
+        WHERE lead_bucket = 'live'
+          AND assigned_agent_id = :aid
           AND status IN ('New', 'Assigned')
         ORDER BY id ASC
     ");
@@ -537,6 +544,7 @@ function assignCallLeadToAgent(PDO $pdo, int $leadId, ?int $agentId, string $act
 function upsertCallLead(PDO $pdo, array $data): array {
     ensureCallLeadsTables($pdo);
 
+    $leadBucket  = trim((string)($data['lead_bucket'] ?? 'live'));
     $source      = trim((string)($data['source'] ?? 'whatsapp'));
     $rawPhone    = trim((string)($data['phone'] ?? ''));
     $waPhone     = normalizeLeadPhone($rawPhone);
@@ -573,8 +581,8 @@ function upsertCallLead(PDO $pdo, array $data): array {
         $existing = $st->fetch(PDO::FETCH_ASSOC);
     }
     if (!$existing) {
-        $st = $pdo->prepare("SELECT * FROM call_leads WHERE wa_phone = :wp ORDER BY id DESC LIMIT 1");
-        $st->execute([':wp' => $waPhone]);
+        $st = $pdo->prepare("SELECT * FROM call_leads WHERE lead_bucket = :lb AND wa_phone = :wp ORDER BY id DESC LIMIT 1");
+        $st->execute([':lb' => $leadBucket, ':wp' => $waPhone]);
         $existing = $st->fetch(PDO::FETCH_ASSOC);
     }
 
@@ -625,15 +633,16 @@ function upsertCallLead(PDO $pdo, array $data): array {
 
         $pdo->prepare("
             INSERT INTO call_leads (
-                source, customer_name, phone, wa_phone, city_area, campaign_ref,
+                lead_bucket, source, customer_name, phone, wa_phone, city_area, campaign_ref,
                 last_message, last_message_at, unread_count, status, priority,
                 assigned_agent_id, assigned_at, notes, enquiry_id, created_at
             ) VALUES (
-                :source, :name, :phone, :wa_phone, :city_area, :campaign_ref,
+                :lead_bucket, :source, :name, :phone, :wa_phone, :city_area, :campaign_ref,
                 :last_message, :last_message_at, :unread_count, :status, :priority,
                 NULL, NULL, :notes, :enquiry_id, :created_at
             )
         ")->execute([
+            ':lead_bucket'     => $leadBucket,
             ':source'          => $source,
             ':name'            => $displayName,
             ':phone'           => $rawPhone !== '' ? $rawPhone : $waPhone,

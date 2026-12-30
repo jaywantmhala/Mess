@@ -1575,8 +1575,9 @@ try {
 
     verifyTable($pdo, 'call_leads', "
         CREATE TABLE IF NOT EXISTS `call_leads` (
-            `id`                INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `source`            VARCHAR(30)  NOT NULL DEFAULT 'whatsapp',
+            `id`                     INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `lead_bucket`            VARCHAR(20)  NOT NULL DEFAULT 'live',
+            `source`                 VARCHAR(30)  NOT NULL DEFAULT 'whatsapp',
             `customer_name`     VARCHAR(150) NOT NULL DEFAULT '',
             `phone`             VARCHAR(30)  NOT NULL,
             `wa_phone`          VARCHAR(30)  NOT NULL DEFAULT '',

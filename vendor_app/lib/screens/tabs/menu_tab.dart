@@ -22,8 +22,11 @@ class _MenuTabState extends State<MenuTab> {
   List<Hotel> _hotels = [];
   Hotel? _selectedHotel;
   List<MenuItem> _menuItems = [];
+  List<MenuItem> _yesterdayItems = [];
   bool _isLoadingHotels = false;
   bool _isLoadingMenu = false;
+  bool _isCopyingYesterday = false;
+  String _sessionFilter = 'ALL'; // 'ALL' | 'Lunch' | 'Dinner'
   
   int _selectedDateIndex = 0;
   late String _selectedDate;
@@ -55,11 +58,100 @@ class _MenuTabState extends State<MenuTab> {
   Future<void> _loadMenuItems() async {
     if (_selectedHotel == null) return;
     setState(() => _isLoadingMenu = true);
-    final items = await MenuService.instance.getMenuItems(_selectedHotel!.id, _selectedDate);
+    final selectedDt = DateTime.tryParse(_selectedDate) ?? DateTime.now();
+    final yesterdayStr = _formatDate(selectedDt.subtract(const Duration(days: 1)));
+
+    final results = await Future.wait([
+      MenuService.instance.getMenuItems(_selectedHotel!.id, _selectedDate),
+      MenuService.instance.getMenuItems(_selectedHotel!.id, yesterdayStr),
+    ]);
+    if (!mounted) return;
     setState(() {
-      _menuItems = items;
+      _menuItems = results[0];
+      _yesterdayItems = results[1];
       _isLoadingMenu = false;
     });
+  }
+
+  Future<void> _copyYesterdayMenu() async {
+    if (_selectedHotel == null || _yesterdayItems.isEmpty || _isCopyingYesterday) return;
+    setState(() => _isCopyingYesterday = true);
+
+    final now = DateTime.now();
+    final isToday = _selectedDate == _formatDate(now);
+    int copied = 0;
+    int skippedLunch = 0;
+
+    for (final item in _yesterdayItems) {
+      if (isToday && item.mealType.trim().toLowerCase() == 'lunch' && now.hour >= 16) {
+        skippedLunch++;
+        continue;
+      }
+      final res = await MenuService.instance.addMenuItem(
+        hotelId: _selectedHotel!.id,
+        foodName: item.foodName,
+        description: item.description,
+        foodType: item.foodType,
+        price: item.price,
+        spiceLevel: item.spiceLevel,
+        isPopular: item.isPopular,
+        isAvailable: true,
+        menuDate: _selectedDate,
+        mealType: item.mealType,
+        imageUrl: item.imageUrl,
+        mandatoryItems: item.mandatoryItems,
+        optionalItems: item.optionalItems,
+      );
+      if (res.success) copied++;
+    }
+
+    if (!mounted) return;
+    setState(() => _isCopyingYesterday = false);
+
+    if (copied > 0) {
+      SystemSound.play(SystemSoundType.alert);
+      CustomToast.show(
+        context,
+        skippedLunch > 0
+            ? 'Copied $copied item(s) (Lunch skipped after 4 PM)'
+            : 'Copied $copied item(s) from yesterday!',
+      );
+      await _loadMenuItems();
+    } else {
+      CustomToast.show(
+        context,
+        skippedLunch > 0
+            ? 'Lunch cutoff (4 PM) passed for today. Add Dinner instead.'
+            : 'Could not copy yesterday\'s menu.',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _duplicateToOtherSession(MenuItem item, String targetMealType) async {
+    if (_selectedHotel == null) return;
+    final res = await MenuService.instance.addMenuItem(
+      hotelId: _selectedHotel!.id,
+      foodName: item.foodName,
+      description: item.description,
+      foodType: item.foodType,
+      price: item.price,
+      spiceLevel: item.spiceLevel,
+      isPopular: item.isPopular,
+      isAvailable: true,
+      menuDate: _selectedDate,
+      mealType: targetMealType,
+      imageUrl: item.imageUrl,
+      mandatoryItems: item.mandatoryItems,
+      optionalItems: item.optionalItems,
+    );
+    if (!mounted) return;
+    if (res.success) {
+      CustomToast.show(context, 'Copied "${item.foodName}" to $targetMealType!');
+      _loadMenuItems();
+    } else {
+      CustomToast.show(context, res.message, isError: true);
+    }
   }
 
   String _formatDate(DateTime dt) {
@@ -173,20 +265,19 @@ class _MenuTabState extends State<MenuTab> {
     final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController(text: existingItem?.foodName);
     final descController = TextEditingController(text: existingItem?.description);
+    final customMandatoryController = TextEditingController();
     String selectedType = existingItem?.foodType ?? 'VEG';
     String selectedSpice = existingItem?.spiceLevel ?? 'NONE';
     String selectedMealType = existingItem?.mealType ?? (DateTime.now().hour < 16 ? 'Lunch' : 'Dinner');
     bool isPopular = existingItem?.isPopular ?? false;
     bool isAvailable = existingItem?.isAvailable ?? true;
-    
-    // Mandatory items controllers list
-    List<TextEditingController> mandatoryControllers = existingItem != null && existingItem.mandatoryItems.isNotEmpty
-        ? existingItem.mandatoryItems.map((s) => TextEditingController(text: s)).toList()
-        : [TextEditingController()];
 
-    // Dry Sabji (Sukhi Bhaji) & Gravy Sabji (Patal Bhaji) controllers
-    List<TextEditingController> drySabjiControllers = [];
-    List<TextEditingController> gravySabjiControllers = [];
+    final List<String> mandatoryItems = existingItem != null
+        ? List<String>.from(existingItem.mandatoryItems.where((e) => e.trim().isNotEmpty))
+        : ['4 Roti', 'Dal', 'Rice'];
+
+    final List<TextEditingController> drySabjiControllers = [];
+    final List<TextEditingController> gravySabjiControllers = [];
 
     if (existingItem != null && existingItem.optionalItems.isNotEmpty) {
       for (var s in existingItem.optionalItems) {
@@ -194,22 +285,32 @@ class _MenuTabState extends State<MenuTab> {
           drySabjiControllers.add(TextEditingController(text: s.replaceFirst(RegExp(r'^(Sukhi Bhaji|Dry Sabji):\s*'), '')));
         } else if (s.startsWith('Patal Bhaji: ') || s.startsWith('Gravy Sabji: ')) {
           gravySabjiControllers.add(TextEditingController(text: s.replaceFirst(RegExp(r'^(Patal Bhaji|Gravy Sabji):\s*'), '')));
+        } else if (drySabjiControllers.length < 2) {
+          drySabjiControllers.add(TextEditingController(text: s));
         } else {
-          if (drySabjiControllers.length < 2) {
-            drySabjiControllers.add(TextEditingController(text: s));
-          } else {
-            gravySabjiControllers.add(TextEditingController(text: s));
-          }
+          gravySabjiControllers.add(TextEditingController(text: s));
         }
       }
     }
+    while (drySabjiControllers.length < 2) {
+      drySabjiControllers.add(TextEditingController());
+    }
+    while (gravySabjiControllers.length < 2) {
+      gravySabjiControllers.add(TextEditingController());
+    }
 
-    if (drySabjiControllers.isEmpty) {
-      drySabjiControllers = [TextEditingController(), TextEditingController()];
-    }
-    if (gravySabjiControllers.isEmpty) {
-      gravySabjiControllers = [TextEditingController(), TextEditingController()];
-    }
+    const thaliPresets = [
+      {'label': 'Special Veg Thali', 'type': 'VEG', 'items': ['4 Roti', 'Dal', 'Jeera Rice', 'Salad']},
+      {'label': 'Regular Meal', 'type': 'VEG', 'items': ['4 Roti', 'Dal', 'Rice']},
+      {'label': 'Mini Tiffin', 'type': 'VEG', 'items': ['3 Chapati', 'Rice']},
+      {'label': 'Special Non-Veg Thali', 'type': 'NON-VEG', 'items': ['4 Roti', 'Rice', 'Salad']},
+    ];
+    const quickMandatoryChips = [
+      '4 Roti', '3 Chapati', '2 Bhakri', 'Dal', 'Rice', 'Jeera Rice', 'Salad', 'Papad', 'Buttermilk', 'Sweet',
+    ];
+    const quickSabjiChips = [
+      'Paneer Masala', 'Aloo Gobi', 'Bhindi Fry', 'Matar Paneer', 'Mix Veg', 'Dal Tadka', 'Chole', 'Baingan Masala',
+    ];
 
     File? pickedImage;
     String? currentImageUrl = existingItem?.imageUrl;
@@ -225,607 +326,621 @@ class _MenuTabState extends State<MenuTab> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-                left: 20,
-                right: 20,
-                top: 20,
-              ),
-              child: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40, height: 4,
-                          decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        existingItem != null ? 'Edit Food Item' : 'Add Food Item',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                      ),
-                      const SizedBox(height: 16),
-                      
-                      // Image Picker View
-                      Center(
-                        child: GestureDetector(
-                          onTap: () async {
-                            final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
-                            if (picked != null) {
-                              setModalState(() { pickedImage = File(picked.path); });
-                            }
-                          },
-                          child: Container(
-                            width: 120, height: 120,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: pickedImage != null
-                                ? ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.file(pickedImage!, fit: BoxFit.cover))
-                                : (currentImageUrl != null
-                                    ? ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(currentImageUrl, fit: BoxFit.cover))
-                                    : const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                        Icon(Icons.add_a_photo_rounded, color: Color(0xFF94A3B8), size: 32),
-                                        SizedBox(height: 4),
-                                        Text('Add Photo', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
-                                      ]))),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
+            void fillSabjiSuggestion(String sabji) {
+              for (final c in drySabjiControllers) {
+                if (c.text.trim() == sabji) return;
+              }
+              for (final c in gravySabjiControllers) {
+                if (c.text.trim() == sabji) return;
+              }
+              for (final c in drySabjiControllers) {
+                if (c.text.trim().isEmpty) {
+                  setModalState(() => c.text = sabji);
+                  return;
+                }
+              }
+              for (final c in gravySabjiControllers) {
+                if (c.text.trim().isEmpty) {
+                  setModalState(() => c.text = sabji);
+                  return;
+                }
+              }
+            }
 
-                      // ── MEAL SESSION SELECTOR (LUNCH / DINNER) ──────────────
-                      Row(
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.90,
+              ),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+                      child: Column(
                         children: [
-                          const Text(
-                            'Meal Timing / Session *',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                          Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)),
                           ),
-                          if (existingItem != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(4),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  existingItem != null ? 'Edit Menu Item' : 'Quick Add Menu',
+                                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Color(0xFF1E293B)),
+                                ),
                               ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
+                              IconButton(
+                                icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                                onPressed: () => Navigator.pop(context),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
+
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                        child: Form(
+                          key: formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Icon(Icons.lock_rounded, size: 10, color: Color(0xFF64748B)),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    'Fixed once added',
-                                    style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: existingItem == null ? () => setModalState(() => selectedMealType = 'Lunch') : null,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: selectedMealType == 'Lunch' ? const Color(0xFFFFF7ED) : const Color(0xFFF8FAFC),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: selectedMealType == 'Lunch' ? const Color(0xFFEA580C) : const Color(0xFFE2E8F0),
+                                            width: selectedMealType == 'Lunch' ? 1.6 : 1,
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            '🍛 Lunch',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: selectedMealType == 'Lunch' ? const Color(0xFFEA580C) : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: existingItem == null ? () => setModalState(() => selectedMealType = 'Dinner') : null,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: selectedMealType == 'Dinner' ? const Color(0xFFEEF2FF) : const Color(0xFFF8FAFC),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: selectedMealType == 'Dinner' ? const Color(0xFF4F46E5) : const Color(0xFFE2E8F0),
+                                            width: selectedMealType == 'Dinner' ? 1.6 : 1,
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            '🌙 Dinner',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: selectedMealType == 'Dinner' ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  GestureDetector(
+                                    onTap: () => setModalState(() => selectedType = selectedType == 'VEG' ? 'NON-VEG' : 'VEG'),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: selectedType == 'VEG' ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: selectedType == 'VEG' ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        selectedType == 'VEG' ? '🟢 Veg' : '🔴 Non-Veg',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: selectedType == 'VEG' ? const Color(0xFF15803D) : const Color(0xFFB91C1C),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: existingItem == null
-                                  ? () => setModalState(() => selectedMealType = 'Lunch')
-                                  : null,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              const SizedBox(height: 16),
+
+                              const Text('Thali / Dish Name *', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+                              const SizedBox(height: 6),
+                              TextFormField(
+                                controller: nameController,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: InputDecoration(
+                                  hintText: 'e.g. Special Veg Thali',
+                                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                validator: (v) => v == null || v.trim().isEmpty ? 'Dish name is required' : null,
+                              ),
+                              if (existingItem == null) ...[
+                                const SizedBox(height: 8),
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: thaliPresets.map((preset) {
+                                      final label = preset['label'] as String;
+                                      return Padding(
+                                        padding: const EdgeInsets.only(right: 6),
+                                        child: ActionChip(
+                                          label: Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                          backgroundColor: const Color(0xFFF8FAFC),
+                                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                          onPressed: () {
+                                            setModalState(() {
+                                              nameController.text = label;
+                                              selectedType = preset['type'] as String;
+                                              mandatoryItems
+                                                ..clear()
+                                                ..addAll(List<String>.from(preset['items'] as List));
+                                            });
+                                          },
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 16),
+
+                              Container(
+                                padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: selectedMealType == 'Lunch'
-                                      ? const Color(0xFFFFF7ED)
-                                      : const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: selectedMealType == 'Lunch'
-                                        ? const Color(0xFFEA580C)
-                                        : const Color(0xFFE2E8F0),
-                                    width: selectedMealType == 'Lunch' ? 1.8 : 1.0,
-                                  ),
+                                  color: const Color(0xFFFFF8F8),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFFFECACA)),
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('🍛', style: TextStyle(fontSize: 16)),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Lunch',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: selectedMealType == 'Lunch' ? FontWeight.w700 : FontWeight.w500,
-                                        color: selectedMealType == 'Lunch'
-                                            ? const Color(0xFFEA580C)
-                                            : const Color(0xFF64748B),
+                                    const Text(
+                                      'Included in Thali (Tap to Add / Remove)',
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFFDC2626)),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: quickMandatoryChips.map((chip) {
+                                        final isSelected = mandatoryItems.any((e) => e.toLowerCase() == chip.toLowerCase());
+                                        return FilterChip(
+                                          label: Text(
+                                            chip,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: isSelected ? Colors.white : const Color(0xFF334155),
+                                            ),
+                                          ),
+                                          selected: isSelected,
+                                          selectedColor: const Color(0xFFE23744),
+                                          checkmarkColor: Colors.white,
+                                          backgroundColor: Colors.white,
+                                          side: BorderSide(color: isSelected ? const Color(0xFFE23744) : const Color(0xFFE2E8F0)),
+                                          onSelected: (val) {
+                                            setModalState(() {
+                                              if (val) {
+                                                mandatoryItems.add(chip);
+                                              } else {
+                                                mandatoryItems.removeWhere((e) => e.toLowerCase() == chip.toLowerCase());
+                                              }
+                                            });
+                                          },
+                                        );
+                                      }).toList(),
+                                    ),
+                                    if (mandatoryItems.any((e) => !quickMandatoryChips.any((q) => q.toLowerCase() == e.toLowerCase()))) ...[
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children: mandatoryItems
+                                            .where((e) => !quickMandatoryChips.any((q) => q.toLowerCase() == e.toLowerCase()))
+                                            .map((custom) => Chip(
+                                                  label: Text(custom, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                                  backgroundColor: Colors.white,
+                                                  deleteIconColor: Colors.redAccent,
+                                                  onDeleted: () => setModalState(() => mandatoryItems.remove(custom)),
+                                                ))
+                                            .toList(),
                                       ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller: customMandatoryController,
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: InputDecoration(
+                                              hintText: 'Add custom item (e.g. 2 Gulab Jamun)',
+                                              hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                                              isDense: true,
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        ElevatedButton(
+                                          onPressed: () {
+                                            final txt = customMandatoryController.text.trim();
+                                            if (txt.isEmpty) return;
+                                            setModalState(() {
+                                              if (!mandatoryItems.any((e) => e.toLowerCase() == txt.toLowerCase())) {
+                                                mandatoryItems.add(txt);
+                                              }
+                                              customMandatoryController.clear();
+                                            });
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFFE23744),
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                          child: const Text('Add', style: TextStyle(fontWeight: FontWeight.bold)),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: existingItem == null
-                                  ? () => setModalState(() => selectedMealType = 'Dinner')
-                                  : null,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              const SizedBox(height: 16),
+
+                              Container(
+                                padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: selectedMealType == 'Dinner'
-                                      ? const Color(0xFFEEF2FF)
-                                      : const Color(0xFFF8FAFC),
+                                  color: const Color(0xFFF0F7FF),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      "Today's Sabji Options (Optional Choices)",
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        children: quickSabjiChips.map((sabji) {
+                                          return Padding(
+                                            padding: const EdgeInsets.only(right: 6),
+                                            child: ActionChip(
+                                              label: Text('+ $sabji', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF))),
+                                              backgroundColor: Colors.white,
+                                              side: const BorderSide(color: Color(0xFFBFDBFE)),
+                                              onPressed: () => fillSabjiSuggestion(sabji),
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller: drySabjiControllers[0],
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: InputDecoration(
+                                              labelText: 'Sukhi Bhaji 1',
+                                              hintText: 'e.g. Bhindi Fry',
+                                              isDense: true,
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: drySabjiControllers[1],
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: InputDecoration(
+                                              labelText: 'Sukhi Bhaji 2',
+                                              hintText: 'e.g. Jeera Aloo',
+                                              isDense: true,
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller: gravySabjiControllers[0],
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: InputDecoration(
+                                              labelText: 'Patal Bhaji 1',
+                                              hintText: 'e.g. Paneer Masala',
+                                              isDense: true,
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: gravySabjiControllers[1],
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: InputDecoration(
+                                              labelText: 'Patal Bhaji 2',
+                                              hintText: 'e.g. Dal Tadka',
+                                              isDense: true,
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: selectedMealType == 'Dinner'
-                                        ? const Color(0xFF4F46E5)
-                                        : const Color(0xFFE2E8F0),
-                                    width: selectedMealType == 'Dinner' ? 1.8 : 1.0,
-                                  ),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Text('🌙', style: TextStyle(fontSize: 16)),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Dinner',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: selectedMealType == 'Dinner' ? FontWeight.w700 : FontWeight.w500,
-                                        color: selectedMealType == 'Dinner'
-                                            ? const Color(0xFF4F46E5)
-                                            : const Color(0xFF64748B),
-                                      ),
+                                child: Theme(
+                                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                  child: ExpansionTile(
+                                    initiallyExpanded: existingItem != null,
+                                    tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+                                    childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                                    title: const Text(
+                                      'More Options (Photo, Spice & Details)',
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Dish Name input
-                      const Text('Dish / Menu Name *', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: nameController,
-                        decoration: InputDecoration(
-                          hintText: 'e.g. Special Veg Thali, Deluxe Lunch',
-                          hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        validator: (v) => v == null || v.trim().isEmpty ? 'Dish name is required' : null,
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Description input
-                      const Text('Description', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: descController,
-                        maxLines: 2,
-                        decoration: InputDecoration(
-                          hintText: 'Describe ingredients or taste details...',
-                          hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Dropdown selection - Dietary Type & Spice Level
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Dietary Type *', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 6),
-                                DropdownButtonFormField<String>(
-                                  value: selectedType,
-                                  decoration: InputDecoration(
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(value: 'VEG', child: Text('Veg')),
-                                    DropdownMenuItem(value: 'NON-VEG', child: Text('Non-Veg')),
-                                  ],
-                                  onChanged: (val) { if (val != null) selectedType = val; },
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Spice Level *', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 6),
-                                DropdownButtonFormField<String>(
-                                  value: selectedSpice,
-                                  decoration: InputDecoration(
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(value: 'NONE', child: Text('None')),
-                                    DropdownMenuItem(value: 'LOW', child: Text('Low')),
-                                    DropdownMenuItem(value: 'MEDIUM', child: Text('Medium')),
-                                    DropdownMenuItem(value: 'HIGH', child: Text('High')),
-                                  ],
-                                  onChanged: (val) { if (val != null) selectedSpice = val; },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // ── MANDATORY ITEMS SECTION ───────────────────────────
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF1F1),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFFCA5A5)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.check_circle_outline_rounded, color: Color(0xFFE23744), size: 20),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'Mandatory Items',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFFE23744)),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  'Included in meal',
-                                  style: TextStyle(fontSize: 11, color: Colors.red.shade700, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            ...List.generate(mandatoryControllers.length, (index) {
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 8.0),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: mandatoryControllers[index],
+                                    children: [
+                                      Row(
+                                        children: [
+                                          GestureDetector(
+                                            onTap: () async {
+                                              final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+                                              if (picked != null) {
+                                                setModalState(() => pickedImage = File(picked.path));
+                                              }
+                                            },
+                                            child: Container(
+                                              width: 76,
+                                              height: 76,
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(12),
+                                                border: Border.all(color: const Color(0xFFCBD5E1)),
+                                              ),
+                                              child: pickedImage != null
+                                                  ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(pickedImage!, fit: BoxFit.cover))
+                                                  : (currentImageUrl != null
+                                                      ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(currentImageUrl, fit: BoxFit.cover))
+                                                      : const Column(
+                                                          mainAxisAlignment: MainAxisAlignment.center,
+                                                          children: [
+                                                            Icon(Icons.add_a_photo_rounded, color: Color(0xFF94A3B8), size: 22),
+                                                            SizedBox(height: 2),
+                                                            Text('Photo', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                                                          ],
+                                                        )),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: DropdownButtonFormField<String>(
+                                              initialValue: selectedSpice,
+                                              decoration: InputDecoration(
+                                                labelText: 'Spice Level',
+                                                filled: true,
+                                                fillColor: Colors.white,
+                                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                              ),
+                                              items: const [
+                                                DropdownMenuItem(value: 'NONE', child: Text('Normal / None')),
+                                                DropdownMenuItem(value: 'LOW', child: Text('Low Spice')),
+                                                DropdownMenuItem(value: 'MEDIUM', child: Text('Medium Spice')),
+                                                DropdownMenuItem(value: 'HIGH', child: Text('Spicy')),
+                                              ],
+                                              onChanged: (val) {
+                                                if (val != null) selectedSpice = val;
+                                              },
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      TextFormField(
+                                        controller: descController,
+                                        maxLines: 2,
                                         decoration: InputDecoration(
-                                          hintText: 'e.g. 4 Roti, Dal Fry, Jeera Rice',
-                                          hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                          labelText: 'Short Note / Description (Optional)',
                                           filled: true,
                                           fillColor: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    if (mandatoryControllers.length > 1)
-                                      IconButton(
-                                        icon: const Icon(Icons.remove_circle_outline_rounded, color: Colors.redAccent),
-                                        onPressed: () {
-                                          setModalState(() {
-                                            mandatoryControllers[index].dispose();
-                                            mandatoryControllers.removeAt(index);
-                                          });
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              );
-                            }),
-                            InkWell(
-                              onTap: () {
-                                setModalState(() {
-                                  mandatoryControllers.add(TextEditingController());
-                                });
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 6.0),
-                                child: Row(
-                                  children: const [
-                                    Icon(Icons.add_circle_outline_rounded, color: Color(0xFFE23744), size: 18),
-                                    SizedBox(width: 6),
-                                    Text('+ Add Mandatory Item', style: TextStyle(color: Color(0xFFE23744), fontWeight: FontWeight.bold, fontSize: 13)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // ── OPTIONAL ITEMS SECTION ────────────────────────────
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFF93C5FD)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.tune_rounded, color: Color(0xFF2563EB), size: 20),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'Optional Items (Sabji Choices)',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  'Customer chooses optional',
-                                  style: TextStyle(fontSize: 11, color: Colors.blue.shade700, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            // SUB-SECTION 1: Dry Sabji / Sukhi Bhaji
-                            const Text(
-                              'Dry Sabji / Sukhi Bhaji (Optional)',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                            ),
-                            const SizedBox(height: 6),
-                            ...List.generate(drySabjiControllers.length, (index) {
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 8.0),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: drySabjiControllers[index],
-                                        decoration: InputDecoration(
-                                          hintText: index == 0 ? 'e.g. Aloo Bhendi / Dry Sabji 1' : 'e.g. Jeera Aloo / Dry Sabji 2',
-                                          labelText: 'Dry Sabji ${index + 1}',
-                                          labelStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                          filled: true,
-                                          fillColor: Colors.white,
                                         ),
                                       ),
-                                    ),
-                                    if (drySabjiControllers.length > 1)
-                                      IconButton(
-                                        icon: const Icon(Icons.remove_circle_outline_rounded, color: Colors.redAccent),
-                                        onPressed: () {
-                                          setModalState(() {
-                                            drySabjiControllers[index].dispose();
-                                            drySabjiControllers.removeAt(index);
-                                          });
-                                        },
+                                      SwitchListTile(
+                                        title: const Text('Mark as Popular', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                        value: isPopular,
+                                        activeThumbColor: const Color(0xFFF07070),
+                                        contentPadding: EdgeInsets.zero,
+                                        dense: true,
+                                        onChanged: (val) => setModalState(() => isPopular = val),
                                       ),
-                                  ],
-                                ),
-                              );
-                            }),
-                            InkWell(
-                              onTap: () {
-                                setModalState(() {
-                                  drySabjiControllers.add(TextEditingController());
-                                });
-                              },
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 4.0),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.add_circle_outline_rounded, color: Color(0xFF2563EB), size: 16),
-                                    SizedBox(width: 4),
-                                    Text('+ Add Dry Sabji Option', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.bold, fontSize: 12)),
-                                  ],
+                                      SwitchListTile(
+                                        title: const Text('Item Available Today', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                        value: isAvailable,
+                                        activeThumbColor: const Color(0xFF2563EB),
+                                        contentPadding: EdgeInsets.zero,
+                                        dense: true,
+                                        onChanged: (val) => setModalState(() => isAvailable = val),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-
-                            const SizedBox(height: 14),
-                            const Divider(height: 1),
-                            const SizedBox(height: 12),
-
-                            // SUB-SECTION 2: Gravy Sabji / Patal Bhaji
-                            const Text(
-                              'Gravy Sabji / Patal Bhaji (Optional)',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                            ),
-                            const SizedBox(height: 6),
-                            ...List.generate(gravySabjiControllers.length, (index) {
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 8.0),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: gravySabjiControllers[index],
-                                        decoration: InputDecoration(
-                                          hintText: index == 0 ? 'e.g. Shev Bhaji / Gravy Sabji 1' : 'e.g. Paneer Masala / Gravy Sabji 2',
-                                          labelText: 'Gravy Sabji ${index + 1}',
-                                          labelStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                          filled: true,
-                                          fillColor: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    if (gravySabjiControllers.length > 1)
-                                      IconButton(
-                                        icon: const Icon(Icons.remove_circle_outline_rounded, color: Colors.redAccent),
-                                        onPressed: () {
-                                          setModalState(() {
-                                            gravySabjiControllers[index].dispose();
-                                            gravySabjiControllers.removeAt(index);
-                                          });
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              );
-                            }),
-                            InkWell(
-                              onTap: () {
-                                setModalState(() {
-                                  gravySabjiControllers.add(TextEditingController());
-                                });
-                              },
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 4.0),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.add_circle_outline_rounded, color: Color(0xFF2563EB), size: 16),
-                                    SizedBox(width: 4),
-                                    Text('+ Add Gravy Sabji Option', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.bold, fontSize: 12)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                    ),
 
-                      // Popular status switch
-                      SwitchListTile(
-                        title: const Text('Mark as Popular (Highly Reordered)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                        subtitle: const Text('Displays "Highly reordered" badge', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                        value: isPopular,
-                        activeColor: const Color(0xFFF07070),
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: (val) { setModalState(() { isPopular = val; }); },
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                       ),
-
-                      // Availability status switch
-                      SwitchListTile(
-                        title: const Text('Item Available', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                        subtitle: const Text('Turn off if this item has ended for today', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                        value: isAvailable,
-                        activeColor: const Color(0xFF2563EB),
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: (val) { setModalState(() { isAvailable = val; }); },
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Submit Button
-                      SizedBox(
+                      child: SizedBox(
                         width: double.infinity,
-                        height: 52,
+                        height: 50,
                         child: ElevatedButton(
-                          onPressed: isSaving ? null : () async {
-                            if (!formKey.currentState!.validate()) return;
-                            setModalState(() => isSaving = true);
-                            
-                            String? uploadedUrl = currentImageUrl;
-                            if (pickedImage != null) {
-                              uploadedUrl = await CloudinaryService.uploadImage(pickedImage!);
-                            }
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  if (!formKey.currentState!.validate()) return;
+                                  setModalState(() => isSaving = true);
 
-                            final mandatoryList = mandatoryControllers
-                                .map((c) => c.text.trim())
-                                .where((s) => s.isNotEmpty)
-                                .toList();
+                                  String? uploadedUrl = currentImageUrl;
+                                  if (pickedImage != null) {
+                                    uploadedUrl = await CloudinaryService.uploadImage(pickedImage!);
+                                  }
 
-                            final List<String> optionalList = [];
-                            for (var c in drySabjiControllers) {
-                              final t = c.text.trim();
-                              if (t.isNotEmpty) optionalList.add('Sukhi Bhaji: $t');
-                            }
-                            for (var c in gravySabjiControllers) {
-                              final t = c.text.trim();
-                              if (t.isNotEmpty) optionalList.add('Patal Bhaji: $t');
-                            }
+                                  final mandatoryList = mandatoryItems
+                                      .map((s) => s.trim())
+                                      .where((s) => s.isNotEmpty)
+                                      .toList();
 
-                            final MenuResult res;
-                            if (existingItem != null) {
-                              res = await MenuService.instance.editMenuItem(
-                                id: existingItem.id,
-                                foodName: nameController.text,
-                                description: descController.text,
-                                foodType: selectedType,
-                                price: 0,
-                                spiceLevel: selectedSpice,
-                                isPopular: isPopular,
-                                isAvailable: isAvailable,
-                                menuDate: _selectedDate,
-                                mealType: existingItem.mealType,
-                                imageUrl: uploadedUrl,
-                                mandatoryItems: mandatoryList,
-                                optionalItems: optionalList,
-                              );
-                            } else {
-                              res = await MenuService.instance.addMenuItem(
-                                hotelId: _selectedHotel!.id,
-                                foodName: nameController.text,
-                                description: descController.text,
-                                foodType: selectedType,
-                                price: 0,
-                                spiceLevel: selectedSpice,
-                                isPopular: isPopular,
-                                isAvailable: isAvailable,
-                                menuDate: _selectedDate,
-                                mealType: selectedMealType,
-                                imageUrl: uploadedUrl,
-                                mandatoryItems: mandatoryList,
-                                optionalItems: optionalList,
-                              );
-                            }
+                                  final List<String> optionalList = [];
+                                  for (var c in drySabjiControllers) {
+                                    final t = c.text.trim();
+                                    if (t.isNotEmpty) optionalList.add('Sukhi Bhaji: $t');
+                                  }
+                                  for (var c in gravySabjiControllers) {
+                                    final t = c.text.trim();
+                                    if (t.isNotEmpty) optionalList.add('Patal Bhaji: $t');
+                                  }
 
-                            if (res.success) {
-                              SystemSound.play(SystemSoundType.alert);
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                                CustomToast.show(context, res.message);
-                              }
-                              _loadMenuItems();
-                            } else {
-                              setModalState(() => isSaving = false);
-                              if (context.mounted) {
-                                CustomToast.show(context, res.message, isError: true);
-                              }
-                            }
-                          },
+                                  final MenuResult res;
+                                  if (existingItem != null) {
+                                    res = await MenuService.instance.editMenuItem(
+                                      id: existingItem.id,
+                                      foodName: nameController.text,
+                                      description: descController.text,
+                                      foodType: selectedType,
+                                      price: 0,
+                                      spiceLevel: selectedSpice,
+                                      isPopular: isPopular,
+                                      isAvailable: isAvailable,
+                                      menuDate: _selectedDate,
+                                      mealType: existingItem.mealType,
+                                      imageUrl: uploadedUrl,
+                                      mandatoryItems: mandatoryList,
+                                      optionalItems: optionalList,
+                                    );
+                                  } else {
+                                    res = await MenuService.instance.addMenuItem(
+                                      hotelId: _selectedHotel!.id,
+                                      foodName: nameController.text,
+                                      description: descController.text,
+                                      foodType: selectedType,
+                                      price: 0,
+                                      spiceLevel: selectedSpice,
+                                      isPopular: isPopular,
+                                      isAvailable: isAvailable,
+                                      menuDate: _selectedDate,
+                                      mealType: selectedMealType,
+                                      imageUrl: uploadedUrl,
+                                      mandatoryItems: mandatoryList,
+                                      optionalItems: optionalList,
+                                    );
+                                  }
+
+                                  if (res.success) {
+                                    SystemSound.play(SystemSoundType.alert);
+                                    if (context.mounted) {
+                                      Navigator.pop(context);
+                                      CustomToast.show(context, res.message);
+                                    }
+                                    _loadMenuItems();
+                                  } else {
+                                    setModalState(() => isSaving = false);
+                                    if (context.mounted) {
+                                      CustomToast.show(context, res.message, isError: true);
+                                    }
+                                  }
+                                },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFF07070),
+                            backgroundColor: const Color(0xFFE23744),
                             foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           child: isSaving
                               ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                               : Text(
-                                  existingItem != null ? 'Save Changes' : 'Add to Menu',
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                  existingItem != null ? 'Save Changes' : 'Save Menu Item',
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                                 ),
                         ),
                       ),
-                      const SizedBox(height: 24),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -985,55 +1100,94 @@ class _MenuTabState extends State<MenuTab> {
                     
                     const SizedBox(height: 8),
 
-                    // Add Menu Item Button (Sticky)
-                    if (_selectedHotel != null)
+                    // Quick Actions: Add Thali + Repeat Yesterday + Session Filter
+                    if (_selectedHotel != null) ...[
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                        child: InkWell(
-                          onTap: () => _showAddOrEditFoodDialog(),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF1F1),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFFCA5A5), width: 1.5),
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () => _showAddOrEditFoodDialog(),
+                                icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
+                                label: const Text('Quick Add Menu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFE23744),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  elevation: 0,
+                                ),
+                              ),
                             ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.add_circle_outline_rounded, color: Color(0xFFE23744), size: 24),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Add New Food Item / Thali',
-                                  style: TextStyle(
-                                    color: Color(0xFFE23744),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
+                            if (_yesterdayItems.isNotEmpty) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _isCopyingYesterday ? null : _copyYesterdayMenu,
+                                  icon: _isCopyingYesterday
+                                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                      : const Icon(Icons.content_copy_rounded, size: 18),
+                                  label: Text(
+                                    'Repeat Yesterday (${_yesterdayItems.length})',
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF0F172A),
+                                    backgroundColor: Colors.white,
+                                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                    padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 10),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    
-                    const SizedBox(height: 8),
-                    
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+                        child: Row(
+                          children: [
+                            _buildSessionFilterChip('ALL', 'All (${_menuItems.length})'),
+                            const SizedBox(width: 8),
+                            _buildSessionFilterChip(
+                              'Lunch',
+                              '🍛 Lunch (${_menuItems.where((m) => m.mealType.toLowerCase() == 'lunch').length})',
+                            ),
+                            const SizedBox(width: 8),
+                            _buildSessionFilterChip(
+                              'Dinner',
+                              '🌙 Dinner (${_menuItems.where((m) => m.mealType.toLowerCase() == 'dinner').length})',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
                     // Daily Menu Listing
                     Expanded(
                       child: _isLoadingMenu
                           ? const Center(child: CircularProgressIndicator())
                           : Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                              child: _menuItems.isEmpty
-                                  ? _buildEmptyMenuState()
-                                  : ListView.builder(
-                                      itemCount: _menuItems.length,
-                                      itemBuilder: (context, index) {
-                                        return _buildZomatoFoodCard(_menuItems[index]);
-                                      },
-                                    ),
+                              child: Builder(
+                                builder: (context) {
+                                  final filteredItems = _sessionFilter == 'ALL'
+                                      ? _menuItems
+                                      : _menuItems.where((m) => m.mealType.toLowerCase() == _sessionFilter.toLowerCase()).toList();
+                                  if (filteredItems.isEmpty) {
+                                    return _buildEmptyMenuState();
+                                  }
+                                  return ListView.builder(
+                                    itemCount: filteredItems.length,
+                                    itemBuilder: (context, index) {
+                                      return _buildZomatoFoodCard(filteredItems[index]);
+                                    },
+                                  );
+                                },
+                              ),
                             ),
                     ),
                   ],
@@ -1333,6 +1487,9 @@ class _MenuTabState extends State<MenuTab> {
                                   return;
                                 }
                                 _showAddOrEditFoodDialog(existingItem: item);
+                              } else if (val == 'copy_other') {
+                                final target = item.mealType.toLowerCase() == 'lunch' ? 'Dinner' : 'Lunch';
+                                _duplicateToOtherSession(item, target);
                               } else if (val == 'delete') {
                                 if (isLocked) {
                                   CustomToast.show(
@@ -1362,6 +1519,19 @@ class _MenuTabState extends State<MenuTab> {
                                         fontSize: 13,
                                         color: isLocked ? const Color(0xFF94A3B8) : const Color(0xFF1E293B),
                                       ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'copy_other',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.copy_all_rounded, color: Color(0xFF2563EB), size: 16),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      item.mealType.toLowerCase() == 'lunch' ? 'Copy to Dinner' : 'Copy to Lunch',
+                                      style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
                                     ),
                                   ],
                                 ),
@@ -1522,23 +1692,85 @@ class _MenuTabState extends State<MenuTab> {
     );
   }
 
+  Widget _buildSessionFilterChip(String value, String label) {
+    final isSelected = _sessionFilter == value;
+    return GestureDetector(
+      onTap: () => setState(() => _sessionFilter = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFF0F172A) : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: isSelected ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmptyMenuState() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.restaurant_menu_rounded, size: 48, color: Colors.grey[300]),
-          const SizedBox(height: 16),
-          Text(
-            'No food items added for this date',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.grey[600]),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Tap "+ Mandatory" or "+ Optional" to add items.',
-            style: TextStyle(fontSize: 13, color: Colors.grey[400]),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.restaurant_menu_rounded, size: 48, color: Colors.grey[300]),
+            const SizedBox(height: 14),
+            Text(
+              _sessionFilter == 'ALL'
+                  ? 'No menu added for this date yet'
+                  : 'No $_sessionFilter menu added yet',
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.grey[700]),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _yesterdayItems.isNotEmpty
+                  ? 'Tap "Repeat Yesterday" to copy in 1 click, or Quick Add below.'
+                  : 'Tap Quick Add Menu to publish today\'s thali in seconds.',
+              style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                if (_yesterdayItems.isNotEmpty)
+                  ElevatedButton.icon(
+                    onPressed: _isCopyingYesterday ? null : _copyYesterdayMenu,
+                    icon: const Icon(Icons.content_copy_rounded, size: 18),
+                    label: Text('Repeat Yesterday (${_yesterdayItems.length})'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F172A),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ElevatedButton.icon(
+                  onPressed: () => _showAddOrEditFoodDialog(),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Quick Add Menu'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFE23744),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

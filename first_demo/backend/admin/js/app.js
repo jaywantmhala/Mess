@@ -14805,6 +14805,9 @@ LIVE WHATSAPP PREVIEW
                         <button class="btn btn-secondary btn-sm" onclick="app.openWhatsAppWebhookSetupModal()" style="border-color: #25D366; color: #15803d;">
                             <i class="fa-brands fa-whatsapp"></i> Webhook Setup
                         </button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openMyOperatorSetupModal()" style="border-color: #0ea5e9; color: #0369a1;">
+                            <i class="fa-solid fa-phone-volume"></i> MyOperator Setup
+                        </button>
                         <button class="btn btn-secondary btn-sm" onclick="app.syncWebsiteEnquiriesNow()" title="Import older Website Enquiries into Leads Inbox">
                             <i class="fa-solid fa-rotate"></i> Sync Enquiries
                         </button>
@@ -15257,7 +15260,10 @@ LIVE WHATSAPP PREVIEW
                     </td>
                     <td style="text-align: right;">
                         <div style="display: flex; justify-content: flex-end; gap: 6px;">
-                            <button class="btn btn-primary btn-sm" onclick="app.openLeadConversationModal(${lead.id})" style="padding: 5px 10px; font-size: 12px;" title="Open WhatsApp Chat & Notes">
+                            <button class="btn btn-secondary btn-sm" onclick="app.initiateMyOperatorCall(${lead.id})" style="padding: 5px 9px; font-size: 12px; border-color: #0ea5e9; color: #0369a1;" title="Call via MyOperator Cloud Telephony">
+                                <i class="fa-solid fa-phone"></i> Call
+                            </button>
+                            <button class="btn btn-primary btn-sm" onclick="app.openLeadConversationModal(${lead.id})" style="padding: 5px 10px; font-size: 12px;" title="Open WhatsApp Chat &amp; Notes">
                                 <i class="fa-brands fa-whatsapp"></i> Chat / View
                             </button>
                             ${isAdmin ? `
@@ -15451,9 +15457,12 @@ LIVE WHATSAPP PREVIEW
                                     ? `<span class="badge" style="background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; font-size: 11px; font-weight: 800;">Existing${Array.isArray(lead.matched_user_roles) && lead.matched_user_roles.length ? ' • ' + this.escapeHtml(lead.matched_user_roles.join('/')) : ''}</span>`
                                     : `<span class="badge" style="background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; font-size: 11px; font-weight: 800;">New</span>`}
                             </div>
-                            <div style="font-size: 13px; font-weight: 600; color: #334155; margin-top: 4px;">
-                                <i class="fa-solid fa-phone" style="color: #10b981;"></i> ${this.escapeHtml(lead.phone || '')}
-                                &nbsp; <a href="tel:${this.escapeHtml(lead.phone || '')}" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11px;">Call Now</a>
+                            <div style="font-size: 13px; font-weight: 600; color: #334155; margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                <span><i class="fa-solid fa-phone" style="color: #10b981;"></i> ${this.escapeHtml(lead.phone || '')}</span>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="app.initiateMyOperatorCall(${lead.id}, true)" style="padding: 3px 9px; font-size: 11px; background: #0284c7; border-color: #0284c7;">
+                                    <i class="fa-solid fa-headset"></i> Call via MyOperator
+                                </button>
+                                <a href="tel:${this.escapeHtml(lead.phone || '')}" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11px;">Dialer</a>
                             </div>
                             <div style="font-size: 12px; color: #64748b; margin-top: 6px;">
                                 Source: <strong>${this.escapeHtml(lead.source || 'whatsapp')}</strong> • Agent: <strong>${this.escapeHtml(lead.assigned_agent_name || 'Unassigned')}</strong>
@@ -16103,6 +16112,82 @@ LIVE WHATSAPP PREVIEW
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Import Into Old Leads';
             }
+        }
+    }
+
+    async initiateMyOperatorCall(leadId, refreshModal = false, overridePhone = '', savePhone = false) {
+        this.showLoader(true);
+        try {
+            const res = await api.initiateCloudCall(leadId, overridePhone, savePhone);
+            this.showToast(res.message || 'MyOperator call initiated!', 'success');
+            if (refreshModal) {
+                await this.openLeadConversationModal(leadId);
+            } else {
+                await this.fetchCallLeads();
+            }
+        } catch (err) {
+            const msg = String(err.message || '');
+            if (msg.toLowerCase().includes('agent mobile number is required') || msg.toLowerCase().includes('10-digit phone')) {
+                const entered = window.prompt('Enter your 10-digit Agent mobile number (MyOperator will ring your phone first, then connect to customer):', '');
+                if (entered && entered.replace(/\D/g, '').length >= 10) {
+                    this.showLoader(false);
+                    return await this.initiateMyOperatorCall(leadId, refreshModal, entered.trim(), true);
+                }
+            }
+            this.showToast(msg, 'error');
+        } finally {
+            this.showLoader(false);
+        }
+    }
+
+    openMyOperatorSetupModal() {
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        if (!modalTitle || !modalContent) return;
+
+        const s = this.callLeadSettings || {};
+        const webhookUrl = s.myoperator_webhook_url || (window.location.origin + '/api/myoperator/webhook');
+
+        modalTitle.innerHTML = `<i class="fa-solid fa-phone-volume" style="color: #0284c7;"></i> MyOperator Click-to-Call Setup`;
+        modalContent.innerHTML = `
+            <form onsubmit="app.saveMyOperatorSettings(event)" style="display: flex; flex-direction: column; gap: 14px;">
+                <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 12px; font-size: 12.5px; color: #0c4a6e;">
+                    <strong>Connected Company ID:</strong> <code>6b335e2b41d02618</code><br>
+                    When an agent clicks <strong>Call</strong>, MyOperator rings the agent's mobile number first and bridges the call to the lead automatically.
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Default / Fallback Agent Phone Number</label>
+                    <input type="text" id="cl-mo-agent-phone" class="form-control" value="${this.escapeHtml(s.myoperator_default_agent_phone || '')}" placeholder="e.g. 9876543210 (used if agent/admin phone is empty)">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Public IVR ID (Optional — from MyOperator OBD / IVR settings)</label>
+                    <input type="text" id="cl-mo-ivr-id" class="form-control" value="${this.escapeHtml(s.myoperator_public_ivr_id || '')}" placeholder="Leave blank unless MyOperator asks for public_ivr_id">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">After-Call / CDR Webhook URL (Paste in MyOperator Panel)</label>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" class="form-control" readonly value="${this.escapeHtml(webhookUrl)}">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${this.escapeHtml(webhookUrl)}'); app.showToast('Webhook URL copied!', 'success');">Copy</button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Save MyOperator Settings</button>
+            </form>
+        `;
+        this.openModal('details-modal');
+    }
+
+    async saveMyOperatorSettings(e) {
+        e.preventDefault();
+        try {
+            await api.updateCallLeadSettings({
+                myoperator_default_agent_phone: document.getElementById('cl-mo-agent-phone')?.value.trim() || '',
+                myoperator_public_ivr_id: document.getElementById('cl-mo-ivr-id')?.value.trim() || ''
+            });
+            this.showToast('MyOperator settings saved!', 'success');
+            this.closeModal('details-modal');
+            await this.fetchCallLeads();
+        } catch (err) {
+            this.showToast('Save failed: ' + err.message, 'error');
         }
     }
 }

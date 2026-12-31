@@ -767,6 +767,17 @@ class ApiService {
         });
     }
 
+    async initiateCloudCall(leadId, agentPhone = '', saveAgentPhone = false) {
+        return await this.request('/admin/call-leads/call', {
+            method: 'POST',
+            body: JSON.stringify({
+                lead_id: leadId,
+                agent_phone: agentPhone,
+                save_agent_phone: saveAgentPhone
+            })
+        });
+    }
+
     async deleteCallLead(id) {
         return await this.request('/admin/call-leads/delete', {
             method: 'POST',

@@ -80,7 +80,7 @@ if (!function_exists('getPlanComplementaryMealCount')) {
      */
     function getPlanComplementaryMealCount(array $plan): int
     {
-        if (ENFORCE_MONTHLY_SHORT_PLAN_LIMIT && isShortTrialPlan($plan)) {
+        if (isShortTrialPlan($plan)) {
             return 0;
         }
         return 1;

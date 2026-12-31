@@ -1972,13 +1972,6 @@ Wrap(
         borderColor: const Color(0xFF86EFAC),
         textColor: const Color(0xFF15803D),
       ),
-    _buildPlanBadge(
-      icon: Icons.local_offer_rounded,
-      label: '15% Offer Applied',
-      bgColor: const Color(0xFFFEF3C7),
-      borderColor: const Color(0xFFFCD34D),
-      textColor: const Color(0xFFB45309),
-    ),
     if (!isAllowed)
       _buildPlanBadge(
         icon: Icons.lock_outline_rounded,

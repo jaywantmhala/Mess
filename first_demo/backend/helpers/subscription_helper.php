@@ -80,7 +80,7 @@ if (!function_exists('getPlanComplementaryMealCount')) {
      */
     function getPlanComplementaryMealCount(array $plan): int
     {
-        if (isShortTrialPlan($plan)) {
+        if (ENFORCE_MONTHLY_SHORT_PLAN_LIMIT && isShortTrialPlan($plan)) {
             return 0;
         }
         return 1;
@@ -176,6 +176,10 @@ if (!function_exists('resolveEffectivePlanBaseDeliveries')) {
     }
 }
 
+if (!defined('ENFORCE_MONTHLY_SHORT_PLAN_LIMIT')) {
+    define('ENFORCE_MONTHLY_SHORT_PLAN_LIMIT', false);
+}
+
 if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
     /**
      * Checks whether the customer has already purchased a 2-day or 7-day (< 30 days)
@@ -196,6 +200,10 @@ if (!function_exists('getCustomerMonthlyShortPlanStatus')) {
             'eligible_from_next_month'   => $nextMonthStart,
             'restriction_message'        => null,
         ];
+
+        if (!ENFORCE_MONTHLY_SHORT_PLAN_LIMIT) {
+            return $default;
+        }
 
         if ($customerId <= 0) {
             return $default;
@@ -263,7 +271,7 @@ if (!function_exists('assertPlanPurchaseEligible')) {
             throw new Exception("The 15 Days plan is no longer available. Please choose another plan.", 422);
         }
 
-        if (isShortTrialPlan($plan)) {
+        if (ENFORCE_MONTHLY_SHORT_PLAN_LIMIT && isShortTrialPlan($plan)) {
             $status = getCustomerMonthlyShortPlanStatus($pdo, $customerId);
             if (!empty($status['monthly_only_required'])) {
                 throw new Exception(

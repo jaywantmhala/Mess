@@ -16152,7 +16152,7 @@ LIVE WHATSAPP PREVIEW
         modalContent.innerHTML = `
             <form onsubmit="app.saveMyOperatorSettings(event)" style="display: flex; flex-direction: column; gap: 14px;">
                 <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 12px; font-size: 12.5px; color: #0c4a6e;">
-                    <strong>Connected Company ID:</strong> <code>6b335e2b41d02618</code><br>
+                    <strong>Connected Company ID:</strong> <code>6b337a4bc87f7204</code><br>
                     When an agent clicks <strong>Call</strong>, MyOperator rings the agent's mobile number first and bridges the call to the lead automatically.
                 </div>
                 <div class="form-group" style="margin: 0;">

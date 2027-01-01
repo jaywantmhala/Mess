@@ -73,8 +73,87 @@ if (!function_exists('resolveServiceLocationByCoords')) {
     }
 }
 
+if (!function_exists('applyActiveSubscriptionTiffinRate')) {
+    /**
+     * When a customer has an active subscription in the same service location
+     * (e.g. Pune monthly plan at ₹85/tiffin vs ₹100/tiffin short-term/area rate),
+     * uses the plan's per-tiffin rate (price / total_deliveries) if lower than the
+     * area rate. Cross-city orders keep the destination city's area rate.
+     */
+    function applyActiveSubscriptionTiffinRate(PDO $pdo, int $customerId, array $areaInfo): array
+    {
+        if ($customerId <= 0) {
+            return $areaInfo;
+        }
+        try {
+            $subStmt = $pdo->prepare("
+                SELECT cs.id AS sub_id, cs.plan_id,
+                       COALESCE(p.service_location_id, sp.service_location_id) AS plan_service_location_id,
+                       COALESCE(p.price, sp.price, 0) AS plan_price,
+                       COALESCE(p.duration, sp.duration, 0) AS plan_duration,
+                       COALESCE(p.total_deliveries, sp.total_deliveries, 0) AS plan_total_deliveries
+                FROM customer_subscriptions cs
+                LEFT JOIN plans p ON p.id = cs.plan_id
+                LEFT JOIN subscription_plans sp ON sp.id = cs.plan_id
+                WHERE cs.customer_id = ?
+                  AND cs.status = 'ACTIVE'
+                  AND cs.end_date >= CURDATE()
+                  AND cs.remaining_deliveries > 0
+                ORDER BY cs.id DESC
+                LIMIT 1
+            ");
+            $subStmt->execute([$customerId]);
+            $subRow = $subStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$subRow) {
+                return $areaInfo;
+            }
+
+            $planServiceLocId     = (int)($subRow['plan_service_location_id'] ?? 0);
+            $resolvedServiceLocId = (int)($areaInfo['service_location_id'] ?? 0);
+            if ($planServiceLocId > 0 && $resolvedServiceLocId > 0 && $planServiceLocId !== $resolvedServiceLocId) {
+                return $areaInfo;
+            }
+
+            $planPrice           = (float)($subRow['plan_price'] ?? 0);
+            $planTotalDeliveries = (int)($subRow['plan_total_deliveries'] ?? 0);
+            if ($planPrice <= 0 || $planTotalDeliveries <= 0) {
+                return $areaInfo;
+            }
+
+            $planPerTiffin = round($planPrice / $planTotalDeliveries, 2);
+            $areaTiffin    = (float)($areaInfo['tiffin_charge'] ?? 0);
+            if ($planPerTiffin > 0 && ($areaTiffin <= 0 || $planPerTiffin < $areaTiffin)) {
+                $orig = max((float)($areaInfo['original_tiffin_charge'] ?? 0.0), $areaTiffin);
+                $areaInfo['original_tiffin_charge'] = $orig;
+                $areaInfo['tiffin_charge']          = $planPerTiffin;
+                $areaInfo['discount_percentage']    = ($orig > $planPerTiffin && $orig > 0)
+                    ? round((($orig - $planPerTiffin) / $orig) * 100, 1)
+                    : 0;
+                $areaInfo['has_discount']           = ($orig > $planPerTiffin && $orig > 0);
+                $areaInfo['source']                 = ($areaInfo['source'] ?? 'area') . '+subscription_plan_rate';
+            }
+        } catch (Throwable $e) {
+            error_log('applyActiveSubscriptionTiffinRate error: ' . $e->getMessage());
+        }
+        return $areaInfo;
+    }
+}
+
 if (!function_exists('resolveAreaTiffinCharge')) {
     function resolveAreaTiffinCharge(
+        PDO $pdo,
+        int $customerId,
+        ?int $hotelId = null,
+        ?float $latitude = null,
+        ?float $longitude = null
+    ): array {
+        $areaInfo = resolveBaseAreaTiffinCharge($pdo, $customerId, $hotelId, $latitude, $longitude);
+        return applyActiveSubscriptionTiffinRate($pdo, $customerId, $areaInfo);
+    }
+}
+
+if (!function_exists('resolveBaseAreaTiffinCharge')) {
+    function resolveBaseAreaTiffinCharge(
         PDO $pdo,
         int $customerId,
         ?int $hotelId = null,

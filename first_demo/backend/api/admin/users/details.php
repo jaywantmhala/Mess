@@ -116,8 +116,12 @@ try {
     // 3. Fetch customer active/past subscriptions
     $subStmt = $pdo->prepare("
         SELECT cs.id, cs.status, cs.start_date, cs.end_date, cs.completed_deliveries, cs.total_deliveries,
-               sp.plan_name, sp.meal_type, sa.sub_area_name
+               COALESCE(pl.plan_name, sp.plan_name, 'Subscription Plan') AS plan_name,
+               COALESCE(pl.meal_type, sp.meal_type, '') AS meal_type,
+               COALESCE(sl.location_name, sa.sub_area_name, '') AS sub_area_name
         FROM customer_subscriptions cs
+        LEFT JOIN plans pl ON cs.plan_id = pl.id
+        LEFT JOIN service_locations sl ON pl.service_location_id = sl.id
         LEFT JOIN subscription_plans sp ON cs.plan_id = sp.id
         LEFT JOIN sub_areas sa ON sp.sub_area_id = sa.id
         WHERE cs.customer_id = :id

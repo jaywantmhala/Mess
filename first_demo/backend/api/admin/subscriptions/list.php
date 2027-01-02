@@ -50,18 +50,26 @@ try {
 
     if ($search !== '') {
         $searchPattern = '%' . $search . '%';
+        $digitsOnly    = preg_replace('/\D+/', '', $search);
+        $phonePattern  = (strlen($digitsOnly) >= 6)
+            ? '%' . (strlen($digitsOnly) > 10 ? substr($digitsOnly, -10) : $digitsOnly) . '%'
+            : $searchPattern;
         $conditions[] = "(c.full_name LIKE :sub_s1 
                           OR c.email LIKE :sub_s2 
                           OR pl.plan_name LIKE :sub_s3
                           OR sp.plan_name LIKE :sub_s4 
                           OR sl.location_name LIKE :sub_s5
-                          OR sa.sub_area_name LIKE :sub_s6)";
+                          OR sa.sub_area_name LIKE :sub_s6
+                          OR COALESCE(c.phone_number, '') LIKE :sub_s7
+                          OR COALESCE(c.phone, '') LIKE :sub_s8)";
         $params[':sub_s1'] = $searchPattern;
         $params[':sub_s2'] = $searchPattern;
         $params[':sub_s3'] = $searchPattern;
         $params[':sub_s4'] = $searchPattern;
         $params[':sub_s5'] = $searchPattern;
         $params[':sub_s6'] = $searchPattern;
+        $params[':sub_s7'] = $phonePattern;
+        $params[':sub_s8'] = $phonePattern;
     }
 
     if ($status !== 'all') {
@@ -94,6 +102,7 @@ try {
     $dataSql = "
         SELECT cs.*, 
                c.full_name AS customer_name, c.email AS customer_email,
+               COALESCE(NULLIF(c.phone_number, ''), NULLIF(c.phone, ''), '') AS customer_phone,
                COALESCE(pl.plan_name, sp.plan_name, 'Subscription Plan') AS plan_name,
                COALESCE(pl.price, sp.price, 0.00) AS price,
                COALESCE(pl.duration, sp.duration, 30) AS duration,

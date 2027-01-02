@@ -2452,6 +2452,7 @@ class App {
                         <td>
                             <div style="display: flex; flex-direction: column;">
                                 <span class="font-semibold">${sub.customer_name}</span>
+                                ${sub.customer_phone ? `<span style="font-size: 11px; color: var(--text-muted);">${sub.customer_phone}</span>` : ''}
                                 <span style="font-size: 11px; color: var(--text-muted);">${sub.customer_email}</span>
                             </div>
                         </td>
